@@ -88,12 +88,18 @@ export class PortScene extends Phaser.Scene {
   private fitCamera() {
     const cam = this.cameras.main;
     const { width, height } = this.scale;
-    // dejar espacio para la barra superior (HTML), que mide en píxeles de CSS
-    const hud = ((document.querySelector('.hud') as HTMLElement | null)?.offsetHeight ?? 0) * (window.devicePixelRatio > 1 ? width / window.innerWidth : 1);
-    let zoom = (height - hud) / (H - 60);
-    if (width / zoom < 1000) zoom = width / 1000; // pantallas angostas: se puede arrastrar
+    // dejar espacio para la barra superior y la de navegación (HTML, en píxeles de CSS)
+    const k = width / window.innerWidth;
+    const hud = ((document.querySelector('.hud-row') as HTMLElement | null)?.getBoundingClientRect().bottom ?? 0) * k;
+    const navR = (document.querySelector('.nav') as HTMLElement | null)?.getBoundingClientRect();
+    const bottom = navR && navR.top > window.innerHeight / 2 ? (window.innerHeight - navR.top) * k : 0;
+    const right = navR && navR.height > window.innerHeight * 0.8 ? navR.width * k : 0;
+    const usable = height - hud - bottom;
+    let zoom = usable / (H - 60);
+    const minW = width < height ? 640 : 1000; // en vertical se ve una parte y se arrastra para mirar el resto
+    if ((width - right) / zoom < minW) zoom = Math.min(zoom * 1.6, (width - right) / minW);
     cam.setZoom(zoom);
-    cam.centerOn(W / 2, H / 2 + 30 - hud / 2 / zoom);
+    cam.centerOn(W / 2 + right / 2 / zoom, H / 2 + 30 - (hud - bottom) / 2 / zoom);
     // en pantallas chicas los letreros se agrandan para poder leerlos
     const cssZoom = zoom / (width / window.innerWidth);
     const ls = Phaser.Math.Clamp(0.85 / cssZoom, 1, 2.2);
@@ -252,6 +258,7 @@ export class PortScene extends Phaser.Scene {
     boats.y = this.tideY - 8;
     this.tweens.add({ targets: boats, y: boats.y + 4, duration: 1800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     this.builds.add(boats);
+    this.drawHarbor(res);
 
     for (const plot of this.plots) {
       const g = this.add.graphics();
@@ -313,6 +320,73 @@ export class PortScene extends Phaser.Scene {
         if (o instanceof Phaser.GameObjects.Text) o.setScale(this.labelScale);
       });
     }
+  }
+
+  // ---------- Muelle (expediciones), despensa (víveres) y piratas ----------
+  private pirateShip: Phaser.GameObjects.Graphics | null = null;
+
+  private drawHarbor(res: ReturnType<typeof store.resources>) {
+    const s = store.state!;
+    const ls = this.labelScale;
+    const label = (x: number, y: number, title: string, sub: string, color = '#f6ecd0') => {
+      this.labels.add(this.add.text(x, y, title, {
+        fontFamily: 'Georgia, serif', fontSize: '17px', color, stroke: '#1a120a', strokeThickness: 4,
+      }).setOrigin(0.5));
+      this.labels.add(this.add.text(x, y + 18 * ls, sub, {
+        fontFamily: 'Georgia, serif', fontSize: '13px', color: '#e8dcc0', stroke: '#1a120a', strokeThickness: 3,
+      }).setOrigin(0.5));
+    };
+    const clickable = (x: number, y: number, w: number, h: number, fn: () => void) => {
+      const z = this.add.zone(x, y, w, h).setInteractive({ useHandCursor: true });
+      z.on('pointerover', () => { this.hover.clear(); this.hover.lineStyle(3, 0xffd27a, 0.9); this.hover.strokeRoundedRect(x - w / 2, y - h / 2, w, h, 10); });
+      z.on('pointerout', () => this.hover.clear());
+      z.on('pointerup', (ptr: Phaser.Input.Pointer) => { if (ptr.upElement === this.game.canvas && ptr.getDistance() <= 10) fn(); });
+      this.builds.add(z);
+    };
+
+    // muelle: las expediciones salen de aquí
+    const outs = s.expeditions.filter((e) => e.kind === 'recoleccion');
+    const people = outs.reduce((a, e) => a + e.people, 0);
+    label(1400, this.tideY - 92, 'Muelle', outs.length ? `${people} afuera · ${outs.length} expedición${outs.length > 1 ? 'es' : ''}` : 'tocar para mandar gente');
+    clickable(1400, this.tideY - 30, 300, 110, () => ui.openExpeditions());
+
+    // despensa: pescado secándose; se vacía cuando faltan víveres
+    const g = this.add.graphics();
+    this.builds.add(g);
+    const x = 228, y = 600;
+    g.fillStyle(0x5a3f26); g.fillRect(x - 34, y - 46, 4, 46); g.fillRect(x + 30, y - 46, 4, 46); g.fillRect(x - 36, y - 48, 72, 4);
+    const fish = Phaser.Math.Clamp(Math.ceil(res.viveres / 40), 0, 8);
+    for (let i = 0; i < fish; i++) {
+      const fx = x - 28 + i * 8;
+      g.fillStyle(0x9fb9c4); g.fillEllipse(fx, y - 34, 6, 16);
+      g.fillStyle(0x6f8a96); g.fillTriangle(fx - 3, y - 25, fx + 3, y - 25, fx, y - 21);
+    }
+    g.fillStyle(0x8f6a44); g.fillRoundedRect(x - 40, y - 12, 22, 12, 3); g.fillRoundedRect(x + 18, y - 12, 22, 12, 3);
+    if (res.viveres > 80) { g.fillStyle(0xb9d2da); g.fillEllipse(x - 29, y - 13, 16, 5); g.fillEllipse(x + 29, y - 13, 16, 5); }
+    label(x, y - 84, 'Despensa', res.hambre ? '¡sin víveres!' : `${res.viveres} víveres`, res.hambre ? '#ff8a7a' : '#f6ecd0');
+    clickable(x, y - 30, 110, 80, () => ui.openExpeditions());
+
+    // piratas en camino: un bote de vela negra se acerca por el mar
+    this.pirateShip?.destroy();
+    this.pirateShip = null;
+    if (s.pirates.length) {
+      const sh = this.add.graphics().setDepth(5);
+      sh.fillStyle(0x2a1d14); sh.fillPoints(pts([-46, 0, 46, 0, 36, 16, -36, 16]), true);
+      sh.fillStyle(0x3b2a1c); sh.fillRect(-2, -62, 4, 62);
+      sh.fillStyle(0x15161a); sh.fillTriangle(2, -60, 40, -12, 2, -12); sh.fillTriangle(-2, -54, -34, -12, -2, -12);
+      sh.fillStyle(0xc0392b); sh.fillRect(4, -40, 26, 4);
+      this.pirateShip = sh;
+      this.placePirates();
+      this.tweens.add({ targets: sh, angle: 3, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+    }
+  }
+
+  private placePirates() {
+    const pr = store.state?.pirates[0];
+    if (!this.pirateShip || !pr) return;
+    const st = new Date(pr.departs_at).getTime(), fi = new Date(pr.arrives_at).getTime();
+    const k = Phaser.Math.Clamp((store.serverNow() - st) / Math.max(1, fi - st), 0, 1);
+    this.pirateShip.setPosition(1800 - k * 480, this.tideY + 26);
   }
 
   private addBar(plot: Plot, item: QueueItem) {
@@ -395,6 +469,7 @@ export class PortScene extends Phaser.Scene {
       this.tweens.addCounter({ from: this.tideY, to: target, duration: 4000, onUpdate: (t) => this.drawSea(t.getValue() ?? target) });
       this.tideY = target;
     }
+    this.placePirates();
     // hora del día
     const h = this.hour();
     const dark = h < 5 || h >= 21 ? 0.42 : h < 6.5 || h >= 19.5 ? 0.2 : 0;

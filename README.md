@@ -12,6 +12,10 @@ La pregunta que este prototipo quiere responder: **¿la gente vuelve a leer su c
 - **Tres recursos** (piedra, sal, cobre): cada caleta produce bien solo uno. La producción se calcula al leer, así que los puertos inactivos no cuestan nada.
 - **Cuatro edificios con cola de construcción**: explotación, almacén con bodega protegida, muralla y campamento. Las obras duran de 30 minutos a días.
 - **Asaltos entre jugadores** con viaje de ida y vuelta, botín limitado (25% de lo que no esté en la bodega), protección de 24 horas después de un saqueo, casi nada de botín contra alguien mucho más chico, y puertos «dormidos» tras 14 días sin entrar.
+- **Víveres y gente**: la gente y los guerreros comen. Si los víveres se acaban hay hambre: todo produce a la mitad y no llega gente nueva. Se abastece pescando o salando pescado (1 de sal = 3 de víveres).
+- **Expediciones**: mandar gente a pescar, raspar sal, cortar piedra o buscar cobre; vuelven con carga según cuántos fueron (máximo 3 afuera a la vez).
+- **Piratas y forajidos** en cuatro guaridas: de vez en cuando salen a asaltar una caleta (el vigía avisa 45 minutos antes) y se les puede atacar en su guarida para quedarse con su escondite.
+- **Pantalla para celular**: barra de navegación abajo (o al costado en horizontal), paneles como hoja inferior y un consejo con lo más urgente.
 - **Tres órdenes permanentes**: defender o esconder la carga según cuántos atacan, vender lo que sobra al mercader y reconstruir la muralla.
 - **La crónica**: un relato armado con plantillas desde los eventos, con decisiones al final (vengarse, reforzar, revisar órdenes).
 - **Prólogo** de la noche en que el mar se retira y elección de nombre.
@@ -40,11 +44,12 @@ Ninguna clave va en el código: todas se configuran en los paneles indicados aba
 
 Proyecto del prototipo: `https://khsvnnacnsxdhugnpvft.supabase.co` (ref `khsvnnacnsxdhugnpvft`).
 
-1. **Base de datos.** En el panel de tu proyecto, abre **SQL Editor** y ejecuta, en orden, los tres archivos de `supabase/migrations/`:
+1. **Base de datos.** En el panel de tu proyecto, abre **SQL Editor** y ejecuta, en orden, los archivos de `supabase/migrations/`:
    1. `20261213000001_pleamar_schema.sql` (tablas, reglas, RLS)
    2. `20261213000002_pleamar_seed.sql` (caletas y vetas)
    3. `20261213000003_pleamar_cron.sql` (activa pg_cron y programa el tick cada 10 minutos)
    4. `20261213000004_the_live_notifications.sql` (avisos por correo; ver «Correos» más abajo)
+   5. `20261214000005_the_live_aldea.sql` (víveres, expediciones, guaridas y piratas)
 
    Si prefieres la CLI: `supabase link --project-ref khsvnnacnsxdhugnpvft` y luego `supabase db push`.
 2. **Autenticación.** En **Authentication → Sign In / Providers**, deja activo **Email**. Para un grupo chico de amigos puedes desactivar **Confirm email** y así entran sin confirmar el correo.

@@ -1,6 +1,5 @@
 import { api, type CoveInfo, type GameState } from './api';
-import { capacidad, produccion } from '@pleamar/shared/rules';
-import type { Recurso } from '@pleamar/shared/world';
+import { avanzar, viveresNeto, gentemax } from '@pleamar/shared/rules';
 
 type Listener = () => void;
 
@@ -15,6 +14,11 @@ class Store {
   emit() { this.listeners.forEach((fn) => fn()); }
 
   set(state: GameState) {
+    // por si la base todavía no tiene la migración 0005 (víveres, expediciones, guaridas)
+    state.expeditions ??= [];
+    state.pirates ??= [];
+    state.lairs ??= [];
+    if (state.port && state.port.viveres == null) Object.assign(state.port, { viveres: 200, gente: 12, hambre: false });
     this.state = state;
     if (state.now) this.clockSkew = new Date(state.now).getTime() - Date.now();
     this.emit();
@@ -30,17 +34,24 @@ class Store {
 
   async refreshWorld() { this.world = await api.world(); this.emit(); }
 
-  /** Recursos actuales calculados como lo hace el servidor: producción × tiempo. */
-  resources(): Record<Recurso, number> & { cap: number } {
+  /** Recursos actuales calculados como lo hace el servidor (ver avanzar en shared/rules). */
+  resources() {
     const s = this.state!;
     const p = s.port;
     const h = Math.max(0, (this.serverNow() - new Date(p.synced_at).getTime()) / 3_600_000);
-    const cap = capacidad(p.almacen);
-    const calc = (r: Recurso) => {
-      const stock = Number(p[r]);
-      return Math.floor(Math.min(stock + h * produccion(s.cove.recurso, r, p.explotacion), Math.max(cap, stock)));
+    const n = (v: unknown) => Number(v);
+    const r = avanzar({
+      piedra: n(p.piedra), sal: n(p.sal), cobre: n(p.cobre), viveres: n(p.viveres), gente: n(p.gente),
+      guerreros: p.guerreros, explotacion: p.explotacion, almacen: p.almacen,
+    }, s.cove.recurso, h);
+    const net = viveresNeto(r.gente, p.guerreros);
+    return {
+      piedra: Math.floor(r.piedra), sal: Math.floor(r.sal), cobre: Math.floor(r.cobre),
+      viveres: Math.floor(r.viveres), gente: Math.floor(r.gente), gmax: gentemax(p.explotacion),
+      cap: r.cap, net, hambre: r.viveres <= 0,
+      /** horas hasta quedarse sin víveres (Infinity si sobran) */
+      horas: net >= 0 ? Infinity : r.viveres / -net,
     };
-    return { piedra: calc('piedra'), sal: calc('sal'), cobre: calc('cobre'), cap };
   }
 
   cove(id: number) { return this.world.find((c) => c.id === id); }

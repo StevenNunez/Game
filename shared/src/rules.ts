@@ -46,3 +46,51 @@ export function produccion(principal: Recurso, r: Recurso, explotacion: number) 
 }
 
 export const NOMBRE_RECURSO: Record<Recurso, string> = { piedra: 'Piedra', sal: 'Sal', cobre: 'Cobre' };
+
+// ---------- Víveres y gente ----------
+// La gente y los guerreros comen víveres (pescado, mariscos, charqui). Si se
+// acaban, hay hambre: todo produce a la mitad y no llega gente nueva.
+export const VIVERES_ORILLA = 6;        // pesca de orilla por hora, sin hacer nada
+export const COME_GENTE = 0.4;          // víveres por persona y hora
+export const COME_GUERRERO = 0.6;       // víveres por guerrero y hora
+export const CRECE_GENTE = 1;           // personas nuevas por hora si hay comida
+export const gentemax = (explotacion: number) => 8 + 4 * explotacion;
+export const SALAR = 3;                 // 1 sal conserva 3 de víveres (pescado salado)
+
+export const viveresNeto = (gente: number, guerreros: number) =>
+  VIVERES_ORILLA - COME_GENTE * gente - COME_GUERRERO * guerreros;
+
+// ---------- Expediciones de recolección ----------
+export type Destino = 'viveres' | 'piedra' | 'sal' | 'cobre';
+export const EXPEDICION: Record<Destino, { nombre: string; verbo: string; lugar: string; min: number; porPersona: number }> = {
+  viveres: { nombre: 'Pesca y marisqueo', verbo: 'pescar y mariscar', lugar: 'los roqueríos', min: 40, porPersona: 20 },
+  sal: { nombre: 'Salinas', verbo: 'raspar sal', lugar: 'las pozas de sal', min: 60, porPersona: 15 },
+  piedra: { nombre: 'Cantera del cerro', verbo: 'cortar piedra', lugar: 'los cerros', min: 60, porPersona: 15 },
+  cobre: { nombre: 'Vetas de cobre', verbo: 'buscar cobre', lugar: 'las quebradas', min: 90, porPersona: 10 },
+};
+export const DESTINOS: Destino[] = ['viveres', 'sal', 'piedra', 'cobre'];
+/** Minutos de ida y vuelta. Con pleamar las quebradas se inundan y el cobre tarda el doble. */
+export const expedicionMin = (d: Destino, low: boolean) => EXPEDICION[d].min * (d === 'cobre' && !low ? 2 : 1);
+export const EXPEDICIONES_MAX = 3;
+export const GENTE_EN_CASA = 2;         // siempre se quedan al menos 2 cuidando el fuego
+export const CARGA_GUERRERO = 15;
+
+/**
+ * Simula el puerto `h` horas hacia adelante, igual que public._produce.
+ */
+export function avanzar(p: {
+  piedra: number; sal: number; cobre: number; viveres: number; gente: number; guerreros: number;
+  explotacion: number; almacen: number;
+}, principal: Recurso, h: number) {
+  const cap = capacidad(p.almacen);
+  const net = viveresNeto(p.gente, p.guerreros);
+  const hok = net >= 0 ? h : p.viveres <= 0 ? 0 : Math.min(h, p.viveres / -net);
+  const heff = hok + 0.5 * (h - hok);
+  const r = (k: Recurso, v: number) => Math.min(v + heff * produccion(principal, k, p.explotacion), Math.max(cap, v));
+  return {
+    piedra: r('piedra', p.piedra), sal: r('sal', p.sal), cobre: r('cobre', p.cobre),
+    viveres: Math.max(0, Math.min(p.viveres + net * h, Math.max(cap, p.viveres))),
+    gente: p.gente < gentemax(p.explotacion) ? Math.min(gentemax(p.explotacion), p.gente + CRECE_GENTE * hok) : p.gente,
+    cap, net, hambre: hok < h || p.viveres <= 0,
+  };
+}

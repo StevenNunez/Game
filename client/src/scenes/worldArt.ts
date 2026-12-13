@@ -184,3 +184,24 @@ export function makePieces(scene: Phaser.Scene) {
   soft(scene, 'fx-glow', 128, 128, 'rgba(255,190,110,0.85)', 'rgba(255,140,60,0)');
   soft(scene, 'fx-fog', 512, 220, 'rgba(240,244,246,0.75)', 'rgba(240,244,246,0)');
 }
+
+/** Guaridas: bandera negra, carpas oscuras y bote pirata. */
+export function makeLairPieces(scene: Phaser.Scene) {
+  piece(scene, 'l-flag', 22, 36, (c) => {
+    ell(c, 3, 34.5, 3, 1.2, 'rgba(20,14,8,0.45)');
+    c.fillStyle = '#3a2a1c'; c.fillRect(2, 2, 2, 33);
+    poly(c, [4, 3, 21, 4, 18, 9, 21, 14, 4, 15], '#18181c');
+    c.fillStyle = '#c0392b'; c.fillRect(4, 8, 15, 2.2);
+  });
+  piece(scene, 'l-tent', 30, 22, (c) => {
+    ell(c, 15, 20, 14, 2.6, 'rgba(20,14,8,0.45)');
+    poly(c, [1, 20, 15, 2, 29, 20], '#4a3b30'); poly(c, [15, 2, 29, 20, 15, 20], '#3a2e25');
+    poly(c, [12, 20, 15, 12, 18, 20], '#140e0a');
+  });
+  piece(scene, 'l-boat', 40, 22, (c) => {
+    ell(c, 20, 19, 19, 3, 'rgba(20,30,40,0.35)');
+    poly(c, [1, 13, 39, 13, 33, 20, 7, 20], '#2a1d14');
+    c.fillStyle = '#3b2a1c'; c.fillRect(19, 0, 1.8, 14);
+    poly(c, [21, 1, 33, 11, 21, 11], '#15161a'); c.fillStyle = '#c0392b'; c.fillRect(22, 6, 7, 1.4);
+  });
+}

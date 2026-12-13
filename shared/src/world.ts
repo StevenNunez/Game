@@ -147,3 +147,17 @@ export const NODES: ResourceNode[] = (() => {
   }
   return out;
 })();
+
+// ---------- Guaridas de piratas y forajidos ----------
+// Deben coincidir con la tabla public.lairs (migración 0005).
+export interface Lair {
+  id: number; name: string; kind: 'piratas' | 'forajidos';
+  x: number; y: number; zone: number; tidal: boolean; // tidal: en una isla, solo se llega en bajamar
+  max: number; // fuerza máxima (se recupera con el tiempo)
+}
+export const LAIRS: Lair[] = [
+  { id: 1, name: 'Guarida del Mascarón', kind: 'piratas', x: 610, y: 1505, zone: zoneOf(610), tidal: true, max: 45 },
+  { id: 2, name: 'Cueva de los Contrabandistas', kind: 'forajidos', x: 1460, y: Math.round(coastY(1460) - 400), zone: zoneOf(1460), tidal: false, max: 30 },
+  { id: 3, name: 'Refugio del Cerro Quemado', kind: 'forajidos', x: 2200, y: 280, zone: zoneOf(2200), tidal: false, max: 40 },
+  { id: 4, name: 'Fondeadero Negro', kind: 'piratas', x: 3330, y: 1475, zone: zoneOf(3330), tidal: true, max: 60 },
+];

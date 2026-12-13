@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import {
-  WORLD_W, WORLD_H, NODES, ISLANDS, INLETS,
+  WORLD_W, WORLD_H, NODES, ISLANDS, INLETS, LAIRS,
   coastY, terrainAt, isWalkable, isLowTide, type ResourceNode,
 } from '@pleamar/shared/world';
 import type { CoveInfo } from '../lib/api';
@@ -8,7 +8,7 @@ import { store } from '../lib/store';
 import { net, type Peer } from '../lib/net';
 import { ui } from '../ui/panels';
 import { nav } from '../lib/nav';
-import { makePieces } from './worldArt';
+import { makePieces, makeLairPieces } from './worldArt';
 import { R, vnoise } from './terrainGen';
 import { terrainTextures } from './terrainJob';
 
@@ -52,6 +52,7 @@ export class WorldScene extends Phaser.Scene {
 
   create() {
     makePieces(this);
+    makeLairPieces(this);
     this.lowLayer = this.add.image(0, 0, '__WHITE').setVisible(false);
     void terrainTextures(this).then(() => {
       if (!this.sys.isActive() && !this.sys.isSleeping()) return;
@@ -68,6 +69,7 @@ export class WorldScene extends Phaser.Scene {
     this.makeIslands();
     this.drawCoves();
     this.drawNodes();
+    this.drawLairs();
     this.makeSky();
 
     const home = store.state!.cove;
@@ -104,7 +106,7 @@ export class WorldScene extends Phaser.Scene {
     this.applyTide(true);
     this.time.addEvent({ delay: 5000, loop: true, callback: () => this.applyTide(false) });
     this.time.addEvent({ delay: 30000, loop: true, callback: () => this.applyHour() });
-    store.on(() => this.drawCoves());
+    store.on(() => { this.drawCoves(); this.updateLairs(); });
 
     net.connect(this.player.x, this.player.y, {
       onAdd: (p) => this.addPeer(p),
@@ -207,7 +209,8 @@ export class WorldScene extends Phaser.Scene {
       } else {
         for (let k = 0; k < 6; k++) this.add.image(isl.x + rnd.between(-80, 80), isl.y + rnd.between(-60, 60), 'd-rock').setScale(0.5 * rnd.realInRange(0.9, 1.5)).setDepth(D.DECOR);
       }
-      this.plate(isl.x, isl.y - isl.r - 24, isl.name, 'isla abandonada', '#d8e6ee', true);
+      const lair = LAIRS.find((l) => Math.hypot(l.x - isl.x, l.y - isl.y) < isl.r);
+      this.plate(isl.x, isl.y - isl.r - (lair ? 52 : 24), isl.name, lair ? 'isla tomada por piratas' : 'isla abandonada', '#d8e6ee', true);
     }
     for (const ix of INLETS) this.plate(ix, coastY(ix) - 330, 'Quebrada', 'se cruza en bajamar', '#d8e6ee', true);
   }
@@ -336,6 +339,67 @@ export class WorldScene extends Phaser.Scene {
     return box;
   }
 
+  // ---------- Guaridas y piratas en camino ----------
+  private lairLabels = new Map<number, Phaser.GameObjects.Container>();
+  private raidShips: Phaser.GameObjects.Image[] = [];
+
+  private drawLairs() {
+    for (const l of LAIRS) {
+      const c = this.add.container(l.x, l.y).setDepth(D.COVES);
+      const img = (k: string, x: number, y: number, s = 1) => c.add(this.add.image(x, y, k).setOrigin(0.5, 0.9).setScale(0.5 * s));
+      if (l.kind === 'piratas') {
+        img('l-tent', -18, -4); img('l-flag', 14, -6); img('l-boat', 4, 26); img('c-fire', -2, 8);
+      } else {
+        img('l-tent', -20, -8); img('l-tent', 14, -12, 0.9); img('c-palisade', -26, 14); img('c-palisade', 22, 14); img('l-flag', 2, -16); img('c-fire', 0, 8);
+      }
+      const hit = this.add.zone(0, 0, 100, 80).setInteractive({ useHandCursor: true });
+      hit.on('pointerdown', (ptr: Phaser.Input.Pointer) => {
+        if (ptr.downElement !== this.game.canvas) return;
+        this.clickedObject = true;
+        ui.openLair(l.id);
+      });
+      c.add(hit);
+      const smoke = this.add.particles(l.x, l.y + 4, 'fx-puff', {
+        speedY: { min: -24, max: -12 }, speedX: { min: -3, max: 6 }, scale: { start: 0.2, end: 0.8 },
+        alpha: { start: 0.45, end: 0 }, lifespan: 3000, frequency: 500, tint: 0x6b6258,
+      }).setDepth(D.SMOKE);
+      void smoke;
+    }
+    this.updateLairs();
+  }
+
+  private updateLairs() {
+    const s = store.state;
+    if (!s || !this.labelLayer) return;
+    for (const l of LAIRS) {
+      const info = s.lairs?.find((x) => x.id === l.id);
+      const sub = info ? (info.strength < 10 ? 'desbaratada · se recupera' : `${l.kind} · fuerza ~${info.strength}`) : l.kind;
+      this.lairLabels.get(l.id)?.destroy();
+      this.lairLabels.set(l.id, this.plate(l.x, l.y - 48, l.name, sub, '#ff9d8a', false));
+    }
+    this.scaleLabels();
+    // botes piratas hacia tu caleta
+    for (const sh of this.raidShips) sh.destroy();
+    this.raidShips = (s.pirates ?? []).map(() => this.add.image(0, 0, 'l-boat').setScale(0.7).setDepth(D.CRESTS + 1));
+  }
+
+  private placeRaids() {
+    const s = store.state;
+    if (!s?.pirates) return;
+    const now = store.serverNow();
+    s.pirates.forEach((pr, i) => {
+      const l = LAIRS.find((x) => x.id === pr.lair_id);
+      const sh = this.raidShips[i];
+      if (!l || !sh) return;
+      const st = new Date(pr.departs_at).getTime(), fi = new Date(pr.arrives_at).getTime();
+      const k = Phaser.Math.Clamp((now - st) / Math.max(1, fi - st), 0, 1);
+      const tx = s.cove.x, ty = coastY(s.cove.x) + 30;
+      // por el mar: primero bajan de la guarida a la costa y luego van a la caleta
+      const sx = l.x, sy = Math.max(l.y + 40, coastY(l.x) + 40);
+      sh.setPosition(sx + (tx - sx) * k, sy + (ty - sy) * k + Math.sin(k * Math.PI) * 120).setFlipX(tx < sx);
+    });
+  }
+
   private drawNodes() {
     for (const n of NODES) {
       const c = this.add.container(n.x, n.y).setDepth(D.NODES);
@@ -454,6 +518,8 @@ export class WorldScene extends Phaser.Scene {
     for (const g of this.glows) {
       g.img.alpha = this.darkness * 1.6 * (0.85 + 0.15 * Math.sin(s * 9 + g.phase) * Math.sin(s * 5.3 + g.phase));
     }
+
+    this.placeRaids();
 
     // ¿hay una veta o restos cerca?
     let near: ResourceNode | null = null;

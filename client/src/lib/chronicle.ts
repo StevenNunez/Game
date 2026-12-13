@@ -21,15 +21,15 @@ function startOfDay(d: Date) { return new Date(d.getFullYear(), d.getMonth(), d.
 
 export function lootText(loot: Record<string, number> | null | undefined): string {
   if (!loot) return '';
-  const parts = (['piedra', 'sal', 'cobre'] as const)
+  const parts = (['piedra', 'sal', 'cobre', 'viveres'] as const)
     .filter((r) => Number(loot[r]) > 0)
-    .map((r) => `${Math.floor(Number(loot[r]))} de ${r}`);
+    .map((r) => `${Math.floor(Number(loot[r]))} de ${r === 'viveres' ? 'víveres' : r}`);
   if (parts.length === 0) return '';
   if (parts.length === 1) return parts[0];
   return parts.slice(0, -1).join(', ') + ' y ' + parts[parts.length - 1];
 }
 
-export interface Decision { label: string; action: 'vengarse' | 'puerto' | 'ordenes'; cove?: number }
+export interface Decision { label: string; action: 'vengarse' | 'puerto' | 'ordenes' | 'expediciones' | 'guaridas'; cove?: number }
 
 export function narrate(e: GameEvent): { text: string; decisions?: Decision[] } {
   const d = e.data ?? {};
@@ -106,6 +106,45 @@ export function narrate(e: GameEvent): { text: string; decisions?: Decision[] } 
           ? `${w} el mar se retiró: los bancos de arena y las quebradas quedaron al descubierto.`
           : `${w} volvió la pleamar y cubrió los caminos de arena.`,
       };
+    case 'hambre':
+      return {
+        text: `${w} se acabaron los víveres. La gente trabaja con hambre: todo rinde a la mitad y nadie nuevo llega a la caleta.`,
+        decisions: [{ label: 'Mandar a pescar', action: 'expediciones' }],
+      };
+    case 'expedicion': {
+      const q = `${Math.floor(d.amount)} de ${d.destino === 'viveres' ? 'víveres' : d.destino}`;
+      const que = ({ viveres: 'de pescar y mariscar', sal: 'de las salinas', piedra: 'de la cantera del cerro', cobre: 'de las vetas de cobre' } as Record<string, string>)[d.destino] ?? '';
+      return {
+        text: d.robado
+          ? `${w} volvieron ${d.people} de los tuyos ${que}. En el camino los asaltaron unos forajidos: solo salvaron ${q}.`
+          : `${w} volvieron ${d.people} de los tuyos ${que}, cargando ${q}.`,
+        decisions: d.robado ? [{ label: 'Ver las guaridas', action: 'guaridas' }] : undefined,
+      };
+    }
+    case 'guarida': {
+      const quien = d.tipo === 'piratas' ? 'los piratas' : 'los forajidos';
+      return d.resultado === 'ganada'
+        ? { text: `${w} tus ${d.troops} guerreros cayeron sobre ${d.guarida} y desbarataron a ${quien} (perdimos ${d.perdidas}). Encontraron su escondite: ${lootText(d.loot) || 'nada'}.` }
+        : { text: `${w} tus ${d.troops} guerreros atacaron ${d.guarida}, pero ${quien} eran demasiados. Perdimos ${d.perdidas}.`, decisions: [{ label: 'Entrenar más guerreros', action: 'puerto' }] };
+    }
+    case 'regreso_guarida': {
+      const loot = lootText(d.loot);
+      return { text: `${w} volvieron ${d.survivors} guerreros de la guarida${loot ? `, cargando ${loot}` : ''}.` };
+    }
+    case 'piratas': {
+      const quien = d.tipo === 'piratas' ? `Piratas de ${d.guarida}` : `Forajidos de ${d.guarida}`;
+      const dec: Decision[] = [{ label: 'Atacar su guarida', action: 'guaridas' }, { label: 'Revisar las órdenes', action: 'ordenes' }];
+      if (d.resultado === 'defendido') {
+        return { text: `${w} ${quien} cayeron sobre la caleta, unos ${d.strength}. Los tuyos los rechazaron (perdimos ${d.perdidas}) y dejaron atrás ${d.botin} de cobre.`, decisions: dec };
+      }
+      const loot = lootText(d.loot);
+      return {
+        text: d.resultado === 'escondido'
+          ? `${w} el vigía vio venir a ${d.strength} ${d.tipo}. Como ordenaste, escondimos la carga y evacuamos.${loot ? ` Igual se llevaron ${loot}.` : ' Se fueron con las manos vacías.'}`
+          : `${w} ${quien} asaltaron la caleta. Perdimos ${d.perdidas} guerreros${loot ? ` y se llevaron ${loot}` : ''}.${d.muralla_danada ? ' La muralla quedó dañada.' : ''}`,
+        decisions: dec,
+      };
+    }
     default:
       return { text: `${w}: ${e.kind}` };
   }

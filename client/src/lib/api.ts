@@ -1,6 +1,6 @@
 import { createClient, type Session } from '@supabase/supabase-js';
 import type { Recurso } from '@pleamar/shared/world';
-import type { Edificio } from '@pleamar/shared/rules';
+import type { Edificio, Destino } from '@pleamar/shared/rules';
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const key = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? import.meta.env.VITE_SUPABASE_ANON_KEY) as string | undefined;
@@ -17,6 +17,17 @@ export interface Port {
   explotacion: number; almacen: number; muralla: number; campamento: number;
   muralla_danada: boolean;
   orden_umbral: number; orden_vender: boolean; orden_reconstruir: boolean;
+  viveres: number; gente: number; hambre: boolean;
+}
+export interface Expedition {
+  id: number; kind: 'recoleccion' | 'guarida'; destino: Destino | null; lair_id: number | null;
+  people: number; troops: number; survivors: number | null; state: 'ida' | 'vuelta' | 'fin';
+  loot: Record<string, number> | null; departs_at: string; arrives_at: string; returns_at: string;
+}
+export interface PirateRaid { lair_id: number; name: string; tipo: 'piratas' | 'forajidos'; approx: number; arrives_at: string; departs_at: string }
+export interface LairInfo {
+  id: number; name: string; kind: 'piratas' | 'forajidos'; x: number; y: number; zone: number; tidal: boolean;
+  max: number; strength: number;
 }
 export interface QueueItem {
   id: number; kind: 'edificio' | 'guerreros'; building: Edificio | null;
@@ -40,6 +51,9 @@ export interface GameState {
   incoming: { from_cove: number; arrives_at: string }[];
   market: Record<'piedra' | 'cobre', number>;
   unread: number;
+  expeditions: Expedition[];
+  pirates: PirateRaid[];
+  lairs: LairInfo[];
 }
 export interface GameEvent { id: number; kind: string; data: any; at: string }
 export interface Chronicle { since: string; events: GameEvent[]; world: GameEvent[] }
@@ -63,6 +77,9 @@ export const api = {
   collect: (node: number) => rpc<{ gained: Record<string, number>; state: GameState }>('collect_node', { p_node: node }),
   chronicle: () => rpc<Chronicle>('get_chronicle'),
   markRead: () => rpc<void>('mark_chronicle_read'),
+  sendExpedition: (destino: Destino, people: number) => rpc<GameState>('send_expedition', { p_destino: destino, p_people: people }),
+  attackLair: (lair: number, troops: number) => rpc<GameState>('attack_lair', { p_lair: lair, p_troops: troops }),
+  saltFish: (sal: number) => rpc<GameState>('salt_fish', { p_sal: sal }),
   setNotifyEmail: (on: boolean) => rpc<GameState>('set_notify_email', { p_on: on }),
 };
 
