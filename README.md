@@ -38,12 +38,14 @@ Ninguna clave va en el código: todas se configuran en los paneles indicados aba
 
 ### 1. Supabase
 
+Proyecto del prototipo: `https://khsvnnacnsxdhugnpvft.supabase.co` (ref `khsvnnacnsxdhugnpvft`).
+
 1. **Base de datos.** En el panel de tu proyecto, abre **SQL Editor** y ejecuta, en orden, los tres archivos de `supabase/migrations/`:
    1. `20261213000001_pleamar_schema.sql` (tablas, reglas, RLS)
    2. `20261213000002_pleamar_seed.sql` (caletas y vetas)
    3. `20261213000003_pleamar_cron.sql` (activa pg_cron y programa el tick cada 10 minutos)
 
-   Si prefieres la CLI: `supabase link --project-ref <tu-ref>` y luego `supabase db push`.
+   Si prefieres la CLI: `supabase link --project-ref khsvnnacnsxdhugnpvft` y luego `supabase db push`.
 2. **Autenticación.** En **Authentication → Sign In / Providers**, deja activo **Email**. Para un grupo chico de amigos puedes desactivar **Confirm email** y así entran sin confirmar el correo.
 3. **URL del sitio.** En **Authentication → URL Configuration**, pon la URL de Vercel en **Site URL** (y en **Redirect URLs**), para que los enlaces de confirmación lleven al juego.
 4. **Claves.** En **Project Settings → API Keys** están la URL del proyecto y la **publishable key** (o la `anon` key en proyectos antiguos). Las dos son públicas por diseño: la seguridad está en RLS. **No uses la `service_role` / secret key** en ningún lado de este proyecto.
@@ -52,7 +54,7 @@ Ninguna clave va en el código: todas se configuran en los paneles indicados aba
 
 1. **Add New → Project** e importa este repositorio de GitHub. `vercel.json` ya indica cómo construirlo (no cambies el Root Directory).
 2. En **Settings → Environment Variables** agrega:
-   - `VITE_SUPABASE_URL` = la URL del proyecto de Supabase
+   - `VITE_SUPABASE_URL` = `https://khsvnnacnsxdhugnpvft.supabase.co`
    - `VITE_SUPABASE_PUBLISHABLE_KEY` = la publishable key (o anon key)
    - `VITE_COLYSEUS_URL` = opcional, la URL `wss://…` del servidor Colyseus (paso 3)
 3. Vuelve a desplegar después de cambiar variables: Vite las incorpora al construir.
