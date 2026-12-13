@@ -1,0 +1,10 @@
+{
+  "name": "@pleamar/shared",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./world": "./src/world.ts",
+    "./rules": "./src/rules.ts"
+  }
+}

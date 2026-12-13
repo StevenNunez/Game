@@ -1,0 +1,71 @@
+import { createClient, type Session } from '@supabase/supabase-js';
+import type { Recurso } from '@pleamar/shared/world';
+import type { Edificio } from '@pleamar/shared/rules';
+
+const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const key = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? import.meta.env.VITE_SUPABASE_ANON_KEY) as string | undefined;
+
+export const configured = Boolean(url && key);
+export const supabase = createClient(url ?? 'http://localhost', key ?? 'missing');
+
+export interface Port {
+  cove_id: number;
+  piedra: number; sal: number; cobre: number;
+  synced_at: string;
+  guerreros: number;
+  protected_until: string | null;
+  explotacion: number; almacen: number; muralla: number; campamento: number;
+  muralla_danada: boolean;
+  orden_umbral: number; orden_vender: boolean; orden_reconstruir: boolean;
+}
+export interface QueueItem {
+  id: number; kind: 'edificio' | 'guerreros'; building: Edificio | null;
+  target_level: number | null; amount: number | null; starts_at: string; finishes_at: string;
+}
+export interface March {
+  id: number; target_cove: number; troops: number; survivors: number | null;
+  state: 'ida' | 'vuelta'; arrives_at: string; returns_at: string | null;
+}
+export interface CoveInfo {
+  id: number; name: string; x: number; y: number; zone: number; recurso: Recurso;
+  owner: string | null; mine: boolean | null; protected: boolean; dormant: boolean; score: number | null;
+}
+export interface GameState {
+  now: string;
+  player: { id: string; name: string; cove_id: number; chronicle_read_at: string; created_at: string } | null;
+  port: Port;
+  cove: { id: number; name: string; x: number; y: number; zone: number; recurso: Recurso };
+  queue: QueueItem[];
+  marches: March[];
+  incoming: { from_cove: number; arrives_at: string }[];
+  market: Record<'piedra' | 'cobre', number>;
+  unread: number;
+}
+export interface GameEvent { id: number; kind: string; data: any; at: string }
+export interface Chronicle { since: string; events: GameEvent[]; world: GameEvent[] }
+
+async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.rpc(fn, args);
+  if (error) throw new Error(error.message);
+  return data as T;
+}
+
+export const api = {
+  state: () => rpc<GameState>('get_state'),
+  world: () => rpc<CoveInfo[]>('get_world'),
+  join: (name: string) => rpc<GameState>('join_world', { p_name: name }),
+  build: (b: Edificio) => rpc<GameState>('build', { p_building: b }),
+  train: (n: number) => rpc<GameState>('train', { p_amount: n }),
+  setOrders: (umbral: number, vender: boolean, reconstruir: boolean) =>
+    rpc<GameState>('set_orders', { p_umbral: umbral, p_vender: vender, p_reconstruir: reconstruir }),
+  repairWall: () => rpc<GameState>('repair_wall'),
+  attack: (target: number, troops: number) => rpc<GameState>('attack', { p_target: target, p_troops: troops }),
+  collect: (node: number) => rpc<{ gained: Record<string, number>; state: GameState }>('collect_node', { p_node: node }),
+  chronicle: () => rpc<Chronicle>('get_chronicle'),
+  markRead: () => rpc<void>('mark_chronicle_read'),
+};
+
+export async function currentSession(): Promise<Session | null> {
+  const { data } = await supabase.auth.getSession();
+  return data.session;
+}

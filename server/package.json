@@ -1,0 +1,22 @@
+{
+  "name": "@pleamar/server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@colyseus/schema": "^3.0.76",
+    "@colyseus/ws-transport": "^0.16.0",
+    "@pleamar/shared": "*",
+    "@supabase/supabase-js": "^2.120.0",
+    "colyseus": "^0.16.5",
+    "tsx": "^4.20.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0"
+  }
+}

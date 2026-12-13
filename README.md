@@ -1,0 +1,87 @@
+# Pleamar 0.1
+
+Primer prototipo jugable de **Pleamar**: estrategia persistente en una costa que cambia con mareas gigantes. Levantas un puerto, dejas órdenes permanentes y, al volver, lees una crónica de lo que pasó mientras no estabas.
+
+La pregunta que este prototipo quiere responder: **¿la gente vuelve a leer su crónica después de unos días?**
+
+## Qué incluye
+
+- **Mapa de 24 caletas** en tres zonas separadas por quebradas, más tres islas abandonadas.
+- **Marea con calendario de 3 días** (36 h de bajamar y 36 h de pleamar). En bajamar se destapan los bancos de arena: se puede caminar a las islas, picar las vetas y asaltar en otras zonas. En pleamar solo se puede asaltar dentro de la propia zona.
+- **Personaje caminable** en 2D visto desde arriba (teclado o tocar la pantalla). Si la marea te alcanza en la arena, tu gente te rescata.
+- **Tres recursos** (piedra, sal, cobre): cada caleta produce bien solo uno. La producción se calcula al leer, así que los puertos inactivos no cuestan nada.
+- **Cuatro edificios con cola de construcción**: explotación, almacén con bodega protegida, muralla y campamento. Las obras duran de 30 minutos a días.
+- **Asaltos entre jugadores** con viaje de ida y vuelta, botín limitado (25% de lo que no esté en la bodega), protección de 24 horas después de un saqueo, casi nada de botín contra alguien mucho más chico, y puertos «dormidos» tras 14 días sin entrar.
+- **Tres órdenes permanentes**: defender o esconder la carga según cuántos atacan, vender lo que sobra al mercader y reconstruir la muralla.
+- **La crónica**: un relato armado con plantillas desde los eventos, con decisiones al final (vengarse, reforzar, revisar órdenes).
+- **Prólogo** de la noche en que el mar se retira y elección de nombre.
+- **Presencia en tiempo real** (opcional) con Colyseus: ves a los demás caminar.
+
+Queda fuera por ahora: alianzas, mercado entre jugadores, eras, gobiernos, combate en tiempo real, pagos y app nativa.
+
+## Cómo está armado
+
+| Parte | Tecnología | Dónde corre |
+| --- | --- | --- |
+| `client/` | Phaser 3 + Vite + TypeScript, PWA | Vercel |
+| `supabase/migrations/` | Postgres, Auth, RLS, pg_cron | Tu proyecto de Supabase |
+| `server/` | Colyseus 0.16 (presencia) | Render, Fly.io, Railway o similar (no Vercel) |
+| `shared/` | Mapa, marea y reglas comunes | Lo usan cliente, servidor y la semilla SQL |
+
+**Toda la lógica del juego vive en la base de datos.** Los clientes solo leen lo suyo (RLS) y todo cambio pasa por funciones RPC (`build`, `train`, `attack`, `set_orders`, `collect_node`…) que validan con `auth.uid()`. Un «tick» cada 10 minutos (`world_tick`, con pg_cron) resuelve asaltos, regresos y órdenes de los jugadores ausentes.
+
+Colyseus solo reparte posiciones de los personajes y rechaza movimientos imposibles. Si no lo despliegas, el juego funciona igual, pero cada jugador se ve solo.
+
+## Puesta en marcha
+
+Ninguna clave va en el código: todas se configuran en los paneles indicados abajo.
+
+### 1. Supabase
+
+1. **Base de datos.** En el panel de tu proyecto, abre **SQL Editor** y ejecuta, en orden, los tres archivos de `supabase/migrations/`:
+   1. `20261213000001_pleamar_schema.sql` (tablas, reglas, RLS)
+   2. `20261213000002_pleamar_seed.sql` (caletas y vetas)
+   3. `20261213000003_pleamar_cron.sql` (activa pg_cron y programa el tick cada 10 minutos)
+
+   Si prefieres la CLI: `supabase link --project-ref <tu-ref>` y luego `supabase db push`.
+2. **Autenticación.** En **Authentication → Sign In / Providers**, deja activo **Email**. Para un grupo chico de amigos puedes desactivar **Confirm email** y así entran sin confirmar el correo.
+3. **URL del sitio.** En **Authentication → URL Configuration**, pon la URL de Vercel en **Site URL** (y en **Redirect URLs**), para que los enlaces de confirmación lleven al juego.
+4. **Claves.** En **Project Settings → API Keys** están la URL del proyecto y la **publishable key** (o la `anon` key en proyectos antiguos). Las dos son públicas por diseño: la seguridad está en RLS. **No uses la `service_role` / secret key** en ningún lado de este proyecto.
+
+### 2. Vercel
+
+1. **Add New → Project** e importa este repositorio de GitHub. `vercel.json` ya indica cómo construirlo (no cambies el Root Directory).
+2. En **Settings → Environment Variables** agrega:
+   - `VITE_SUPABASE_URL` = la URL del proyecto de Supabase
+   - `VITE_SUPABASE_PUBLISHABLE_KEY` = la publishable key (o anon key)
+   - `VITE_COLYSEUS_URL` = opcional, la URL `wss://…` del servidor Colyseus (paso 3)
+3. Vuelve a desplegar después de cambiar variables: Vite las incorpora al construir.
+
+### 3. Colyseus (opcional)
+
+Vercel no mantiene conexiones WebSocket abiertas, así que el servidor de presencia necesita otro host. Con el `Dockerfile` de la raíz sirve cualquiera que acepte Docker (por ejemplo Render: **New → Web Service**, elige el repo, entorno Docker). En ese host configura:
+
+- `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY` (las mismas de arriba)
+- `PORT` si el host no lo define solo
+
+Luego pon su URL como `VITE_COLYSEUS_URL` en Vercel (con `wss://`).
+
+## Desarrollo local
+
+```bash
+npm install
+cp client/.env.example client/.env.local   # y completa los valores
+npm run dev            # cliente en http://localhost:5173
+npm run dev:server     # Colyseus en ws://localhost:2567 (sin variables, modo desarrollo)
+npm run typecheck
+```
+
+Si cambias el mapa en `shared/src/world.ts`, regenera la semilla con `npm run gen:seed`. Si cambias costos o reglas, cambia a la vez `shared/src/rules.ts` (lo que muestra el cliente) y las funciones SQL (lo que manda).
+
+## Próximos pasos sugeridos
+
+- Probar con 10 a 20 amigos durante dos o tres ciclos de marea y medir cuántos vuelven a leer la crónica.
+- Avisos (correo o notificación) cuando hay una crónica con decisiones pendientes.
+- Mercado entre jugadores y contratos.
+- Eras, empezando por el paso de Piedra a Cobre.
+- Que un modelo de IA redacte la crónica con más estilo a partir de los mismos eventos.
