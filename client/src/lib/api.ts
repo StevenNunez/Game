@@ -17,7 +17,7 @@ export interface Port {
   explotacion: number; almacen: number; muralla: number; campamento: number;
   muralla_danada: boolean;
   orden_umbral: number; orden_vender: boolean; orden_reconstruir: boolean;
-  viveres: number; gente: number; hambre: boolean;
+  viveres: number; gente: number; hambre: boolean; oro: number;
 }
 export interface Expedition {
   id: number; kind: 'recoleccion' | 'guarida'; destino: Destino | null; lair_id: number | null;
@@ -79,6 +79,8 @@ export const api = {
   markRead: () => rpc<void>('mark_chronicle_read'),
   sendExpedition: (destino: Destino, people: number) => rpc<GameState>('send_expedition', { p_destino: destino, p_people: people }),
   attackLair: (lair: number, troops: number) => rpc<GameState>('attack_lair', { p_lair: lair, p_troops: troops }),
+  hireMercenaries: (oro: number) => rpc<GameState>('hire_mercenaries', { p_oro: oro }),
+  tradeGold: (oro: number, recurso: string) => rpc<GameState>('trade_gold', { p_oro: oro, p_recurso: recurso }),
   saltFish: (sal: number) => rpc<GameState>('salt_fish', { p_sal: sal }),
   setNotifyEmail: (on: boolean) => rpc<GameState>('set_notify_email', { p_on: on }),
 };

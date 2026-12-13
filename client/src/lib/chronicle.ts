@@ -21,7 +21,7 @@ function startOfDay(d: Date) { return new Date(d.getFullYear(), d.getMonth(), d.
 
 export function lootText(loot: Record<string, number> | null | undefined): string {
   if (!loot) return '';
-  const parts = (['piedra', 'sal', 'cobre', 'viveres'] as const)
+  const parts = (['oro', 'piedra', 'sal', 'cobre', 'viveres'] as const)
     .filter((r) => Number(loot[r]) > 0)
     .map((r) => `${Math.floor(Number(loot[r]))} de ${r === 'viveres' ? 'víveres' : r}`);
   if (parts.length === 0) return '';
@@ -106,6 +106,8 @@ export function narrate(e: GameEvent): { text: string; decisions?: Decision[] } 
           ? `${w} el mar se retiró: los bancos de arena y las quebradas quedaron al descubierto.`
           : `${w} volvió la pleamar y cubrió los caminos de arena.`,
       };
+    case 'mercenarios':
+      return { text: `${w} pagaste ${d.oro} de oro y ${d.guerreros} mercenarios de los cerros se sumaron a tus guerreros.` };
     case 'hambre':
       return {
         text: `${w} se acabaron los víveres. La gente trabaja con hambre: todo rinde a la mitad y nadie nuevo llega a la caleta.`,
@@ -113,7 +115,8 @@ export function narrate(e: GameEvent): { text: string; decisions?: Decision[] } 
       };
     case 'expedicion': {
       const q = `${Math.floor(d.amount)} de ${d.destino === 'viveres' ? 'víveres' : d.destino}`;
-      const que = ({ viveres: 'de pescar y mariscar', sal: 'de las salinas', piedra: 'de la cantera del cerro', cobre: 'de las vetas de cobre' } as Record<string, string>)[d.destino] ?? '';
+      if (d.destino === 'oro' && !d.amount) return { text: `${w} volvieron ${d.people} de los tuyos de las quebradas. Esta vez el agua no dejó ni una pepita.` };
+      const que = ({ oro: 'de lavar oro en las quebradas', viveres: 'de pescar y mariscar', sal: 'de las salinas', piedra: 'de la cantera del cerro', cobre: 'de las vetas de cobre' } as Record<string, string>)[d.destino] ?? '';
       return {
         text: d.robado
           ? `${w} volvieron ${d.people} de los tuyos ${que}. En el camino los asaltaron unos forajidos: solo salvaron ${q}.`

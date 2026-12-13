@@ -21,6 +21,9 @@ const BASE: Record<Edificio, { piedra: number; sal: number; cobre: number; min: 
   campamento: { piedra: 50, sal: 60, cobre: 40, min: 30 },
 };
 
+/** Oro que pide una obra: desde el nivel 4, 5 por cada nivel sobre el 3. */
+export const oroNivel = (level: number) => Math.max(0, level - 3) * 5;
+
 /** Costo y duración (segundos) de subir un edificio al nivel `level`. */
 export function buildCost(b: Edificio, level: number) {
   const k = Math.pow(1.7, level - 1);
@@ -29,6 +32,7 @@ export function buildCost(b: Edificio, level: number) {
     piedra: Math.round(base.piedra * k),
     sal: Math.round(base.sal * k),
     cobre: Math.round(base.cobre * k),
+    oro: oroNivel(level),
     secs: base.min * 60 * Math.pow(2, level - 1),
   };
 }
@@ -61,14 +65,22 @@ export const viveresNeto = (gente: number, guerreros: number) =>
   VIVERES_ORILLA - COME_GENTE * gente - COME_GUERRERO * guerreros;
 
 // ---------- Expediciones de recolección ----------
-export type Destino = 'viveres' | 'piedra' | 'sal' | 'cobre';
+export type Destino = 'viveres' | 'piedra' | 'sal' | 'cobre' | 'oro';
 export const EXPEDICION: Record<Destino, { nombre: string; verbo: string; lugar: string; min: number; porPersona: number }> = {
   viveres: { nombre: 'Pesca y marisqueo', verbo: 'pescar y mariscar', lugar: 'los roqueríos', min: 40, porPersona: 20 },
   sal: { nombre: 'Salinas', verbo: 'raspar sal', lugar: 'las pozas de sal', min: 60, porPersona: 15 },
   piedra: { nombre: 'Cantera del cerro', verbo: 'cortar piedra', lugar: 'los cerros', min: 60, porPersona: 15 },
   cobre: { nombre: 'Vetas de cobre', verbo: 'buscar cobre', lugar: 'las quebradas', min: 90, porPersona: 10 },
+  oro: { nombre: 'Lavar oro', verbo: 'lavar oro', lugar: 'el fondo de las quebradas', min: 150, porPersona: 1 },
 };
-export const DESTINOS: Destino[] = ['viveres', 'sal', 'piedra', 'cobre'];
+export const DESTINOS: Destino[] = ['viveres', 'sal', 'piedra', 'cobre', 'oro'];
+
+// ---------- Oro ----------
+// Escaso y nadie lo puede robar. Sirve para obras de nivel 4 o más,
+// mercenarios y el mercader.
+export const MERCENARIOS_POR_ORO = 2;
+export const MERCADER_ORO: Record<'viveres' | 'piedra' | 'sal' | 'cobre', number> = { viveres: 40, piedra: 30, sal: 30, cobre: 30 };
+export const ORO_RESTOS = 3;
 /** Minutos de ida y vuelta. Con pleamar las quebradas se inundan y el cobre tarda el doble. */
 export const expedicionMin = (d: Destino, low: boolean) => EXPEDICION[d].min * (d === 'cobre' && !low ? 2 : 1);
 export const EXPEDICIONES_MAX = 3;

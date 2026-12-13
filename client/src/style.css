@@ -40,6 +40,10 @@ code { background: #0a141b; padding: 1px 4px; border-radius: 4px; }
 .chip b { font-variant-numeric: tabular-nums; }
 .chip small { color: var(--muted); margin-left: 2px; font-size: 11px; }
 .chip.full b { color: var(--gold); }
+.chip.gold b, .gold { color: #f2c94c; }
+.panel h3 svg { width: 18px; height: 18px; vertical-align: -3px; }
+.gold-trade { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
+.gold-trade button { background: #8a6a1c; min-height: 38px; font-size: 14px; }
 .chip.warn { border-color: #d9a23a; } .chip.warn b { color: #ffcf6b; }
 .chip.bad { border-color: var(--bad); } .chip.bad b { color: var(--bad); }
 .pulse { animation: pulse 1.6s ease-in-out infinite; }
@@ -175,6 +179,8 @@ button.primary-wide { width: 100%; padding: 10px; font-size: 16px; }
   .hud-row { gap: 5px; }
   .cove-name { font-size: 13px; width: 100%; }
   .chip { font-size: 12.5px; padding: 2px 7px 2px 3px; }
+  .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; gap: 4px; }
+  .chips::-webkit-scrollbar { display: none; }
   .chip svg { width: 16px; height: 16px; }
   .hud .tide { font-size: 12px; padding: 3px 8px; }
   .hud .tide small { display: none; }
@@ -196,3 +202,4 @@ button.primary-wide { width: 100%; padding: 10px; font-size: 16px; }
   .hud { right: 64px; }
   .alert-item, .tip { font-size: 12.5px; padding: 5px 10px; }
 }
+.row > span { white-space: nowrap; }

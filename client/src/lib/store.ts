@@ -19,6 +19,7 @@ class Store {
     state.pirates ??= [];
     state.lairs ??= [];
     if (state.port && state.port.viveres == null) Object.assign(state.port, { viveres: 200, gente: 12, hambre: false });
+    if (state.port && state.port.oro == null) state.port.oro = 0;
     this.state = state;
     if (state.now) this.clockSkew = new Date(state.now).getTime() - Date.now();
     this.emit();
@@ -47,6 +48,7 @@ class Store {
     const net = viveresNeto(r.gente, p.guerreros);
     return {
       piedra: Math.floor(r.piedra), sal: Math.floor(r.sal), cobre: Math.floor(r.cobre),
+      oro: Math.floor(Number(p.oro ?? 0)),
       viveres: Math.floor(r.viveres), gente: Math.floor(r.gente), gmax: gentemax(p.explotacion),
       cap: r.cap, net, hambre: r.viveres <= 0,
       /** horas hasta quedarse sin víveres (Infinity si sobran) */

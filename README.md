@@ -15,6 +15,7 @@ La pregunta que este prototipo quiere responder: **¿la gente vuelve a leer su c
 - **Víveres y gente**: la gente y los guerreros comen. Si los víveres se acaban hay hambre: todo produce a la mitad y no llega gente nueva. Se abastece pescando o salando pescado (1 de sal = 3 de víveres).
 - **Expediciones**: mandar gente a pescar, raspar sal, cortar piedra o buscar cobre; vuelven con carga según cuántos fueron (máximo 3 afuera a la vez).
 - **Piratas y forajidos** en cuatro guaridas: de vez en cuando salen a asaltar una caleta (el vigía avisa 45 minutos antes) y se les puede atacar en su guarida para quedarse con su escondite.
+- **Oro**, escaso: se lava en las quebradas solo con bajamar, sale de restos de barcos y de los escondites de las guaridas. Hace falta para construir desde el nivel 4, paga mercenarios (1 oro = 2 guerreros) y compra víveres o materiales al mercader. Nadie te lo puede robar.
 - **Pantalla para celular**: barra de navegación abajo (o al costado en horizontal), paneles como hoja inferior y un consejo con lo más urgente.
 - **Tres órdenes permanentes**: defender o esconder la carga según cuántos atacan, vender lo que sobra al mercader y reconstruir la muralla.
 - **La crónica**: un relato armado con plantillas desde los eventos, con decisiones al final (vengarse, reforzar, revisar órdenes).
@@ -50,6 +51,7 @@ Proyecto del prototipo: `https://khsvnnacnsxdhugnpvft.supabase.co` (ref `khsvnna
    3. `20261213000003_pleamar_cron.sql` (activa pg_cron y programa el tick cada 10 minutos)
    4. `20261213000004_the_live_notifications.sql` (avisos por correo; ver «Correos» más abajo)
    5. `20261214000005_the_live_aldea.sql` (víveres, expediciones, guaridas y piratas)
+   6. `20261214000006_the_live_oro.sql` (oro: escaso y útil)
 
    Si prefieres la CLI: `supabase link --project-ref khsvnnacnsxdhugnpvft` y luego `supabase db push`.
 2. **Autenticación.** En **Authentication → Sign In / Providers**, deja activo **Email**. Para un grupo chico de amigos puedes desactivar **Confirm email** y así entran sin confirmar el correo.

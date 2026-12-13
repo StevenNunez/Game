@@ -5,7 +5,7 @@ import {
   EDIFICIOS, EDIFICIO_INFO, buildCost, bodega, MAX_LEVEL, GUERRERO_COSTO, GUERRERO_SEGS,
   NOMBRE_RECURSO, produccion, capacidad, type Edificio,
   EXPEDICION, DESTINOS, expedicionMin, EXPEDICIONES_MAX, GENTE_EN_CASA, CARGA_GUERRERO, SALAR,
-  COME_GENTE, COME_GUERRERO, VIVERES_ORILLA, type Destino,
+  COME_GENTE, COME_GUERRERO, VIVERES_ORILLA, MERCADER_ORO, MERCENARIOS_POR_ORO, type Destino,
 } from '@pleamar/shared/rules';
 import { isLowTide, tideCalendar, RECURSOS, type ResourceNode } from '@pleamar/shared/world';
 import { ICON } from './icons';
@@ -105,6 +105,7 @@ class UI {
           ${chip('expeditions', ICON.viveres, String(r.viveres), vivTitle, vivCls)}
           ${chip('expeditions', ICON.gente, `${r.gente}${away ? `<small>+${away}</small>` : ''}`, `Gente en la caleta: ${r.gente} de ${r.gmax}${away ? ` · ${away} afuera` : ''}`)}
           ${chip('port', ICON.guerreros, String(s.port.guerreros), 'Guerreros')}
+          ${chip('expeditions', ICON.oro, String(r.oro), 'Oro: escaso. Sirve para obras de nivel 4 o más, mercenarios y el mercader.', 'gold')}
         </div>
         <button data-open="tide" class="tide ${low ? 'low' : 'high'}" title="Calendario de mareas">${low ? 'Bajamar' : 'Pleamar'}<small> · ${duration(next.at - now)}</small></button>
       </div>`;
@@ -233,11 +234,11 @@ class UI {
       const name = b === 'explotacion' ? `${info.nombre} (${s.cove.recurso})` : info.nombre;
       if (next > MAX_LEVEL) return `<div class="row"><div><b>${name}</b> nivel ${lvl}<small>${info.desc}</small></div><span>máximo</span></div>`;
       const c = buildCost(b, next);
-      const can = r.piedra >= c.piedra && r.sal >= c.sal && r.cobre >= c.cobre;
+      const can = r.piedra >= c.piedra && r.sal >= c.sal && r.cobre >= c.cobre && r.oro >= c.oro;
       return `<div class="row">
         <div><b>${name}</b> nivel ${lvl}${b === 'muralla' && p.muralla_danada ? ' <em class="bad">dañada</em>' : ''}
           <small>${info.desc}</small>
-          <small class="cost">Nivel ${next}: ${c.piedra} piedra · ${c.sal} sal · ${c.cobre} cobre · ${duration(c.secs * 1000)}</small></div>
+          <small class="cost">Nivel ${next}: ${c.piedra} piedra · ${c.sal} sal · ${c.cobre} cobre${c.oro ? ` · <span class="${r.oro >= c.oro ? 'gold' : 'bad'}">${c.oro} oro</span>` : ''} · ${duration(c.secs * 1000)}</small></div>
         <button data-build="${b}" ${can ? '' : 'disabled'}>Construir</button>
       </div>`;
     }).join('');
@@ -341,14 +342,15 @@ class UI {
     let build = '<p class="muted">Nivel máximo alcanzado.</p>';
     if (next <= MAX_LEVEL) {
       const c = buildCost(kind, next);
-      const cost = (['piedra', 'sal', 'cobre'] as const).filter((k) => c[k] > 0)
-        .map((k) => `<span class="${r[k] >= c[k] ? '' : 'bad'}">${c[k]} ${k}</span>`).join(' · ');
-      const can = r.piedra >= c.piedra && r.sal >= c.sal && r.cobre >= c.cobre && !queueFull;
+      const cost = (['piedra', 'sal', 'cobre', 'oro'] as const).filter((k) => c[k] > 0)
+        .map((k) => `<span class="${r[k] >= c[k] ? (k === 'oro' ? 'gold' : '') : 'bad'}">${c[k]} ${k}</span>`).join(' · ');
+      const can = r.piedra >= c.piedra && r.sal >= c.sal && r.cobre >= c.cobre && r.oro >= c.oro && !queueFull;
       build = `
         <h3>${lvl + mine.length === 0 ? 'Construir' : `Mejorar a nivel ${next}`}</h3>
         <p>${this.effect(kind, next)}</p>
         <p class="cost-line">Costo: ${cost}<br><span class="muted">Tiempo: ${duration(c.secs * 1000)}${mine.length ? ' (después de lo que ya está en cola)' : ''}</span></p>
         <button id="b-build" class="primary-wide" ${can ? '' : 'disabled'}>${lvl + mine.length === 0 ? 'Construir' : 'Mejorar'}</button>
+        ${c.oro && r.oro < c.oro ? `<p class="muted small">Desde el nivel 4 las obras piden oro. Se consigue lavándolo en las quebradas (bajamar), en los restos de barcos de las islas y en los escondites de las guaridas.</p>` : ''}
         ${queueFull ? '<p class="muted">La cola de obras está llena (3 como máximo).</p>' : ''}`;
     }
     let extra = '';
@@ -359,7 +361,8 @@ class UI {
       extra = `<h3>Guerreros: ${p.guerreros}</h3>${training ? `<ul>${training}</ul>` : ''}
         <p class="muted">Cada uno cuesta ${GUERRERO_COSTO.sal} sal y ${GUERRERO_COSTO.cobre} cobre.</p>
         <div class="row"><span><input type="number" id="b-train-n" min="1" max="50" value="${Math.max(1, Math.min(10, maxTrain))}"> guerreros</span>
-        <button id="b-train" ${maxTrain ? '' : 'disabled'}>Entrenar</button></div>`;
+        <button id="b-train" ${maxTrain ? '' : 'disabled'}>Entrenar</button></div>
+        ${this.mercHtml()}`;
     }
     if (kind === 'muralla' && p.muralla_danada) {
       extra = `<p class="bad">La muralla está dañada: defiende la mitad.</p><button id="b-repair">Reparar ahora (${40 * p.muralla} piedra)</button>`;
@@ -378,6 +381,7 @@ class UI {
       const n = Number((this.panel.querySelector('#b-train-n') as HTMLInputElement).value);
       this.act(() => api.train(n), `Entrenando ${n} guerreros.`);
     };
+    this.bindGold();
     const rp = this.panel.querySelector('#b-repair') as HTMLButtonElement | null;
     if (rp) rp.onclick = () => this.act(() => api.repairWall(), 'Muralla reparada.');
   }
@@ -469,10 +473,10 @@ class UI {
       const mins = expedicionMin(d, low);
       const nombre = d === 'viveres' ? 'víveres' : d;
       return `<div class="exp-card">
-        <div class="exp-head">${ICON[d]}<div><b>${x.nombre}</b><small>${mins} min ida y vuelta · ${x.porPersona} de ${nombre} por persona${d === 'cobre' && !low ? ' · con pleamar tarda el doble' : ''}</small></div></div>
+        <div class="exp-head">${ICON[d]}<div><b>${x.nombre}</b><small>${mins} min ida y vuelta · ${d === 'oro' ? 'con suerte 1 de oro por persona · solo en bajamar' : `${x.porPersona} de ${nombre} por persona`}${d === 'cobre' && !low ? ' · con pleamar tarda el doble' : ''}</small></div></div>
         <div class="exp-actions">
           <div class="stepper"><button data-step="${d}" data-d="-1" ${n <= 1 ? 'disabled' : ''} aria-label="Menos">−</button><output>${n}</output><button data-step="${d}" data-d="1" ${n >= avail ? 'disabled' : ''} aria-label="Más">+</button></div>
-          <button class="send" data-send="${d}" ${!n || full ? 'disabled' : ''}>Enviar → ${n * x.porPersona} ${nombre}</button>
+          <button class="send" data-send="${d}" ${!n || full || (d === 'oro' && !low) ? 'disabled' : ''}>${d === 'oro' && !low ? 'Solo en bajamar' : `Enviar → ${n * x.porPersona} ${nombre}`}</button>
         </div>
       </div>`;
     }).join('');
@@ -496,6 +500,11 @@ class UI {
       <p class="muted">La sal conserva el pescado: cada 1 de sal da ${SALAR} de víveres.</p>
       <div class="row"><span><input type="number" id="salt-n" min="1" max="${maxSal}" value="${Math.min(maxSal, 30)}"> de sal</span>
         <button id="salt" ${maxSal >= 1 ? '' : 'disabled'}>Salar</button></div>
+      <h3>${ICON.oro} Oro: ${r.oro}</h3>
+      <p class="muted">Escaso y nadie lo puede robar. Sirve para obras de nivel 4 o más, para contratar mercenarios y para comprarle al mercader.</p>
+      <div class="gold-trade">${(['viveres', 'piedra', 'sal', 'cobre'] as const).map((k) =>
+        `<button data-trade="${k}" ${r.oro >= 1 ? '' : 'disabled'}>1 oro → ${MERCADER_ORO[k]} ${k === 'viveres' ? 'víveres' : k}</button>`).join('')}</div>
+      ${this.mercHtml()}
       <p class="muted small">Si los víveres se acaban hay hambre. Los forajidos a veces asaltan a las expediciones: desbaratar sus guaridas lo evita.</p>`);
 
     this.panel.querySelectorAll<HTMLButtonElement>('[data-step]').forEach((b) => {
@@ -512,9 +521,31 @@ class UI {
         this.act(() => api.sendExpedition(d, n), `${n} de los tuyos salieron a ${EXPEDICION[d].verbo}.`);
       };
     });
+    this.bindGold();
     (this.panel.querySelector('#salt') as HTMLButtonElement).onclick = () => {
       const n = Number((this.panel.querySelector('#salt-n') as HTMLInputElement).value);
       this.act(() => api.saltFish(n), `Salaron pescado: +${n * SALAR} víveres.`);
+    };
+  }
+
+  private mercHtml() {
+    const r = store.resources();
+    return `<div class="row"><div><b>Mercenarios</b><small>Llegan al instante: 1 de oro = ${MERCENARIOS_POR_ORO} guerreros. Útil si vienen piratas.</small></div>
+      <span><input type="number" class="merc-n" min="1" max="${Math.max(1, r.oro)}" value="${Math.max(1, Math.min(r.oro, 5))}"> oro
+      <button class="merc" ${r.oro >= 1 ? '' : 'disabled'}>Contratar</button></span></div>`;
+  }
+
+  private bindGold() {
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-trade]').forEach((b) => {
+      b.onclick = () => {
+        const k = b.dataset.trade as keyof typeof MERCADER_ORO;
+        this.act(() => api.tradeGold(1, k), `El mercader te dio ${MERCADER_ORO[k]} de ${k === 'viveres' ? 'víveres' : k}.`);
+      };
+    });
+    const m = this.panel.querySelector('.merc') as HTMLButtonElement | null;
+    if (m) m.onclick = () => {
+      const n = Number((this.panel.querySelector('.merc-n') as HTMLInputElement).value);
+      this.act(() => api.hireMercenaries(n), `${n * MERCENARIOS_POR_ORO} mercenarios se sumaron a tus guerreros.`);
     };
   }
 
@@ -573,13 +604,13 @@ class UI {
     const note = this.lairNote(l);
     const busy = s.expeditions.some((e) => e.kind === 'guarida' && e.lair_id === l.id && e.state === 'ida');
     const g = s.port.guerreros;
-    const loot = { piedra: l.max * 3, sal: l.max * 5, cobre: l.max * 3, viveres: l.max * 4 };
+    const loot = { piedra: l.max * 3, sal: l.max * 5, cobre: l.max * 3, viveres: l.max * 4, oro: Math.floor(l.max / 3) };
     this.show('lair', `
       <h2>${esc(l.name)}</h2>
       <p>${l.kind === 'piratas' ? 'Piratas con botes en la isla.' : 'Forajidos escondidos en los cerros.'} Fuerza aproximada: <b>${l.strength}</b> de ${l.max}.</p>
       <div class="bar"><i style="width:${Math.round((l.strength / l.max) * 100)}%"></i></div>
       <p class="muted">En su guarida se defienden mejor: para ganar necesitas unos <b>${need}</b> guerreros. Si ganas traen su escondite
-        (hasta ${loot.sal} de sal, ${loot.cobre} de cobre, ${loot.piedra} de piedra y ${loot.viveres} de víveres; cada guerrero carga ${CARGA_GUERRERO}).</p>
+        <b class="gold">${loot.oro} de oro</b> y hasta ${loot.sal} de sal, ${loot.cobre} de cobre, ${loot.piedra} de piedra y ${loot.viveres} de víveres (cada guerrero carga ${CARGA_GUERRERO}; el oro va completo).</p>
       <p class="muted">Viaje: ${duration(travelMs)} de ida y lo mismo de vuelta.</p>
       ${note ? `<p class="banner warn">${note}</p>` : busy ? '<p class="banner">Ya tienes una partida en camino.</p>' : `
       <div class="row"><span><input type="number" id="lair-n" min="1" max="${g}" value="${Math.min(g, Math.max(need, 1))}"> de ${g} guerreros</span>
