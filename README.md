@@ -1,6 +1,6 @@
-# Pleamar 0.1
+# The Live
 
-Primer prototipo jugable de **Pleamar**: estrategia persistente en una costa que cambia con mareas gigantes. Levantas un puerto, dejas órdenes permanentes y, al volver, lees una crónica de lo que pasó mientras no estabas.
+Primer prototipo jugable (versión 0.1, nombre de trabajo «Pleamar») de **The Live**: estrategia persistente en una costa que cambia con mareas gigantes. Levantas un puerto, dejas órdenes permanentes y, al volver, lees una crónica de lo que pasó mientras no estabas.
 
 La pregunta que este prototipo quiere responder: **¿la gente vuelve a leer su crónica después de unos días?**
 
@@ -47,8 +47,12 @@ Proyecto del prototipo: `https://khsvnnacnsxdhugnpvft.supabase.co` (ref `khsvnna
 
    Si prefieres la CLI: `supabase link --project-ref khsvnnacnsxdhugnpvft` y luego `supabase db push`.
 2. **Autenticación.** En **Authentication → Sign In / Providers**, deja activo **Email**. Para un grupo chico de amigos puedes desactivar **Confirm email** y así entran sin confirmar el correo.
-3. **URL del sitio.** En **Authentication → URL Configuration**, pon la URL de Vercel en **Site URL** (y en **Redirect URLs**), para que los enlaces de confirmación lleven al juego.
-4. **Claves.** En **Project Settings → API Keys** están la URL del proyecto y la **publishable key** (o la `anon` key en proyectos antiguos). Las dos son públicas por diseño: la seguridad está en RLS. **No uses la `service_role` / secret key** en ningún lado de este proyecto.
+3. **Entrar con Google.**
+   1. En [Google Cloud Console](https://console.cloud.google.com/) crea (o elige) un proyecto. En **Google Auth Platform → Branding** completa el nombre de la app («The Live») y tu correo de soporte; en **Audience** déjalo en *External* y agrega como *test users* los correos de tus amigos mientras esté en pruebas.
+   2. En **Google Auth Platform → Clients → Create client**, elige **Web application**. En **Authorized redirect URIs** pega `https://khsvnnacnsxdhugnpvft.supabase.co/auth/v1/callback`. Guarda: Google te muestra un **Client ID** y un **Client secret**.
+   3. En Supabase, **Authentication → Sign In / Providers → Google**: actívalo y pega ahí el Client ID y el Client secret. Guarda.
+4. **URL del sitio.** En **Authentication → URL Configuration**, pon la URL de Vercel en **Site URL** (y en **Redirect URLs**), para que los enlaces de confirmación lleven al juego.
+5. **Claves.** En **Project Settings → API Keys** están la URL del proyecto y la **publishable key** (o la `anon` key en proyectos antiguos). Las dos son públicas por diseño: la seguridad está en RLS. **No uses la `service_role` / secret key** en ningún lado de este proyecto.
 
 ### 2. Vercel
 

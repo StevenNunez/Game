@@ -9,7 +9,7 @@ import { WorldScene } from './scenes/WorldScene';
 
 async function start() {
   if (!configured) {
-    root().innerHTML = `<div class="screen"><div class="card"><h1>Pleamar</h1>
+    root().innerHTML = `<div class="screen"><div class="card"><h1>The Live</h1>
       <p>Falta configurar Supabase: define <code>VITE_SUPABASE_URL</code> y <code>VITE_SUPABASE_PUBLISHABLE_KEY</code>
       (en Vercel: Settings → Environment Variables; en local: <code>client/.env.local</code>).</p></div></div>`;
     return;
@@ -49,6 +49,6 @@ async function start() {
 
 start().catch((e) => {
   console.error(e);
-  root().innerHTML = `<div class="screen"><div class="card"><h1>Pleamar</h1><p class="bad">No se pudo cargar el mundo: ${esc(e?.message ?? e)}</p>
+  root().innerHTML = `<div class="screen"><div class="card"><h1>The Live</h1><p class="bad">No se pudo cargar el mundo: ${esc(e?.message ?? e)}</p>
     <button onclick="location.reload()">Reintentar</button></div></div>`;
 });
