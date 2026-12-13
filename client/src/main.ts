@@ -7,6 +7,7 @@ import { ui } from './ui/panels';
 import { esc, root } from './ui/dom';
 import { WorldScene } from './scenes/WorldScene';
 import { PortScene } from './scenes/PortScene';
+import { startTerrain } from './scenes/terrainJob';
 import { nav } from './lib/nav';
 
 async function start() {
@@ -29,6 +30,7 @@ async function start() {
   // Dibujar a la resolución real de la pantalla (nítido en celulares)
   const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
   nav.dpr = dpr;
+  startTerrain(); // el mapa del mundo se dibuja en segundo plano mientras se juega en el puerto
   nav.game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'game',
