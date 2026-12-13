@@ -6,6 +6,8 @@ import { loginScreen, prologueScreen } from './ui/auth';
 import { ui } from './ui/panels';
 import { esc, root } from './ui/dom';
 import { WorldScene } from './scenes/WorldScene';
+import { PortScene } from './scenes/PortScene';
+import { nav } from './lib/nav';
 
 async function start() {
   if (!configured) {
@@ -24,13 +26,19 @@ async function start() {
   await store.refreshWorld();
 
   ui.mount();
-  new Phaser.Game({
+  // Dibujar a la resolución real de la pantalla (nítido en celulares)
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  nav.dpr = dpr;
+  nav.game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'game',
     backgroundColor: '#123448',
-    scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
-    pixelArt: false,
-    scene: [WorldScene],
+    scale: { mode: Phaser.Scale.NONE, width: window.innerWidth * dpr, height: window.innerHeight * dpr, zoom: 1 / dpr },
+    scene: [PortScene, WorldScene], // se empieza en el puerto
+  });
+  window.addEventListener('resize', () => {
+    nav.game!.scale.resize(window.innerWidth * dpr, window.innerHeight * dpr);
+    nav.game!.scale.setZoom(1 / dpr);
   });
 
   // Al volver, lo primero es leer la crónica.

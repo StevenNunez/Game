@@ -3,12 +3,13 @@ import { store } from '../lib/store';
 import { narrate, lootText, type Decision } from '../lib/chronicle';
 import {
   EDIFICIOS, EDIFICIO_INFO, buildCost, bodega, MAX_LEVEL, GUERRERO_COSTO, GUERRERO_SEGS,
-  NOMBRE_RECURSO, produccion, type Edificio,
+  NOMBRE_RECURSO, produccion, capacidad, type Edificio,
 } from '@pleamar/shared/rules';
 import { isLowTide, tideCalendar, RECURSOS, type ResourceNode } from '@pleamar/shared/world';
 import { el, esc, root, duration, dateTime } from './dom';
+import { nav } from '../lib/nav';
 
-type PanelKind = 'port' | 'cove' | 'chronicle' | 'tide' | null;
+type PanelKind = 'port' | 'cove' | 'chronicle' | 'tide' | 'building' | 'world' | 'home' | null;
 
 class UI {
   onCollect: () => void = () => {};
@@ -19,6 +20,7 @@ class UI {
   private collectBtn!: HTMLButtonElement;
   private open: PanelKind = null;
   private openCoveId = 0;
+  private openKind: Edificio = 'almacen';
   private nearNode: ResourceNode | null = null;
   private busy = false;
 
@@ -36,6 +38,8 @@ class UI {
       const a = (e.target as HTMLElement).closest('[data-open]') as HTMLElement | null;
       if (!a) return;
       const k = a.dataset.open as PanelKind;
+      if (k === 'world') { this.close(); nav.showWorld(); return; }
+      if (k === 'home') { this.close(); nav.showPort(); return; }
       if (k === this.open) this.close();
       else if (k === 'port') this.openPort();
       else if (k === 'chronicle') this.openChronicle();
@@ -49,7 +53,9 @@ class UI {
       if (a && a.tagName === 'INPUT' && this.panel.contains(a)) return;
       if (this.open === 'port') this.renderPort();
       if (this.open === 'cove') this.renderCove();
+      if (this.open === 'building') this.renderBuilding();
     });
+    nav.on(() => { this.renderHud(); if (nav.view === 'port') this.setNearNode(null); });
     setInterval(() => { this.renderHud(); this.tickCountdowns(); }, 1000);
     this.renderHud();
   }
@@ -77,11 +83,22 @@ class UI {
       <div class="hud-right">
         <button data-open="tide" class="tide ${low ? 'low' : 'high'}">${low ? 'Bajamar' : 'Pleamar'} · cambia en ${duration(next.at - store.serverNow())}</button>
         <button data-open="chronicle">Crónica${s.unread ? ` <i>${s.unread}</i>` : ''}</button>
-        <button data-open="port">Mi puerto</button>
+        ${nav.view === 'port' ? '<button data-open="world">Ver el mundo</button>' : '<button data-open="home">Mi puerto</button>'}
+        <button data-open="port">Gestión</button>
       </div>`;
   }
 
   private tickCountdowns() {
+    if (this.open === 'building') {
+      const now = store.serverNow();
+      const items = store.state?.queue.filter((q) => q.building === this.openKind) ?? [];
+      this.panel.querySelectorAll<HTMLElement>('.works .bar i').forEach((bar, i) => {
+        const q = items.filter((x) => new Date(x.starts_at).getTime() <= now)[i];
+        if (!q) return;
+        const st = new Date(q.starts_at).getTime(), fi = new Date(q.finishes_at).getTime();
+        bar.style.width = `${Math.max(0, Math.min(100, ((now - st) / (fi - st)) * 100)).toFixed(1)}%`;
+      });
+    }
     this.panel.querySelectorAll<HTMLElement>('[data-until]').forEach((e) => {
       e.textContent = duration(Number(e.dataset.until) - store.serverNow());
     });
@@ -164,7 +181,7 @@ class UI {
     const maxTrain = Math.max(0, Math.min(50, Math.floor(r.sal / GUERRERO_COSTO.sal), Math.floor(r.cobre / GUERRERO_COSTO.cobre)));
 
     this.show('port', `
-      <h2>${esc(s.cove.name)}</h2>
+      <h2>Gestión de ${esc(s.cove.name)}</h2>
       <p class="muted">Bodega protegida: ${bodega(p.almacen)} de cada recurso.
         ${protectedMs > 0 ? `Puerto protegido por <span data-until="${new Date(p.protected_until!).getTime()}"></span>.` : ''}</p>
       ${incoming || marches ? `<h3>Partidas</h3><ul>${incoming}${marches}</ul>` : ''}
@@ -208,9 +225,89 @@ class UI {
     (this.panel.querySelector('#home') as HTMLButtonElement).onclick = () => { this.onGoHome(); this.close(); };
   }
 
+  // ---------- Un edificio (desde la vista del puerto) ----------
+  openBuilding(kind: Edificio) { this.openKind = kind; this.open = 'building'; this.renderBuilding(); }
+
+  private effect(kind: Edificio, lvl: number): string {
+    const s = store.state!;
+    if (lvl <= 0) return 'Sin construir';
+    switch (kind) {
+      case 'explotacion': return `Produce ${produccion(s.cove.recurso, s.cove.recurso, lvl)} de ${s.cove.recurso} por hora`;
+      case 'almacen': return `Guarda ${capacidad(lvl)} de cada recurso; ${bodega(lvl)} a salvo en la bodega`;
+      case 'muralla': return `+${15 * lvl}% de defensa`;
+      case 'campamento': return `Un guerrero se entrena en ${Math.round(GUERRERO_SEGS / lvl / 60 * 10) / 10} min`;
+    }
+  }
+
+  private renderBuilding() {
+    const s = store.state!;
+    const p = s.port;
+    const kind = this.openKind;
+    const info = EDIFICIO_INFO[kind];
+    const lvl = p[kind];
+    const r = store.resources();
+    const now = store.serverNow();
+    const mine = s.queue.filter((q) => q.building === kind);
+    const next = lvl + mine.length + 1;
+    const title = kind === 'explotacion'
+      ? ({ piedra: 'Cantera', sal: 'Salinas', cobre: 'Mina de cobre' } as const)[s.cove.recurso]
+      : info.nombre;
+    const progress = mine.map((q) => {
+      const st = new Date(q.starts_at).getTime(), fi = new Date(q.finishes_at).getTime();
+      const pct = Math.max(0, Math.min(100, ((now - st) / (fi - st)) * 100));
+      return st > now
+        ? `<li>Nivel ${q.target_level}: en cola, empieza en <span data-until="${st}"></span></li>`
+        : `<li>Construyendo el nivel ${q.target_level} · termina en <span data-until="${fi}"></span>
+            <div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div></li>`;
+    }).join('');
+    const queueFull = s.queue.filter((q) => q.kind === 'edificio').length >= 3;
+    let build = '<p class="muted">Nivel máximo alcanzado.</p>';
+    if (next <= MAX_LEVEL) {
+      const c = buildCost(kind, next);
+      const cost = (['piedra', 'sal', 'cobre'] as const).filter((k) => c[k] > 0)
+        .map((k) => `<span class="${r[k] >= c[k] ? '' : 'bad'}">${c[k]} ${k}</span>`).join(' · ');
+      const can = r.piedra >= c.piedra && r.sal >= c.sal && r.cobre >= c.cobre && !queueFull;
+      build = `
+        <h3>${lvl + mine.length === 0 ? 'Construir' : `Mejorar a nivel ${next}`}</h3>
+        <p>${this.effect(kind, next)}</p>
+        <p class="cost-line">Costo: ${cost}<br><span class="muted">Tiempo: ${duration(c.secs * 1000)}${mine.length ? ' (después de lo que ya está en cola)' : ''}</span></p>
+        <button id="b-build" class="primary-wide" ${can ? '' : 'disabled'}>${lvl + mine.length === 0 ? 'Construir' : 'Mejorar'}</button>
+        ${queueFull ? '<p class="muted">La cola de obras está llena (3 como máximo).</p>' : ''}`;
+    }
+    let extra = '';
+    if (kind === 'campamento') {
+      const maxTrain = Math.max(0, Math.min(50, Math.floor(r.sal / GUERRERO_COSTO.sal), Math.floor(r.cobre / GUERRERO_COSTO.cobre)));
+      const training = s.queue.filter((q) => q.kind === 'guerreros').map((q) =>
+        `<li>${q.amount} guerreros · listos en <span data-until="${new Date(q.finishes_at).getTime()}"></span></li>`).join('');
+      extra = `<h3>Guerreros: ${p.guerreros}</h3>${training ? `<ul>${training}</ul>` : ''}
+        <p class="muted">Cada uno cuesta ${GUERRERO_COSTO.sal} sal y ${GUERRERO_COSTO.cobre} cobre.</p>
+        <div class="row"><span><input type="number" id="b-train-n" min="1" max="50" value="${Math.max(1, Math.min(10, maxTrain))}"> guerreros</span>
+        <button id="b-train" ${maxTrain ? '' : 'disabled'}>Entrenar</button></div>`;
+    }
+    if (kind === 'muralla' && p.muralla_danada) {
+      extra = `<p class="bad">La muralla está dañada: defiende la mitad.</p><button id="b-repair">Reparar ahora (${40 * p.muralla} piedra)</button>`;
+    }
+    this.show('building', `
+      <h2>${esc(title)}</h2>
+      <p class="muted">${esc(info.desc)}</p>
+      <p><b>Nivel ${lvl}</b> · ${this.effect(kind, lvl)}</p>
+      ${progress ? `<h3>Obras</h3><ul class="works">${progress}</ul>` : ''}
+      ${build}
+      ${extra}`);
+    const b = this.panel.querySelector('#b-build') as HTMLButtonElement | null;
+    if (b) b.onclick = () => this.act(() => api.build(kind), 'Los obreros empezaron a trabajar.');
+    const t = this.panel.querySelector('#b-train') as HTMLButtonElement | null;
+    if (t) t.onclick = () => {
+      const n = Number((this.panel.querySelector('#b-train-n') as HTMLInputElement).value);
+      this.act(() => api.train(n), `Entrenando ${n} guerreros.`);
+    };
+    const rp = this.panel.querySelector('#b-repair') as HTMLButtonElement | null;
+    if (rp) rp.onclick = () => this.act(() => api.repairWall(), 'Muralla reparada.');
+  }
+
   // ---------- Otra caleta ----------
   openCove(id: number) {
-    if (id === store.state?.cove.id) return this.openPort();
+    if (id === store.state?.cove.id) { this.close(); nav.showPort(); return; }
     this.openCoveId = id;
     this.open = 'cove';
     this.renderCove();
@@ -276,6 +373,7 @@ class UI {
           const d = decisions[Number(b.dataset.dec)];
           this.markRead();
           if (d.action === 'vengarse' && d.cove) this.openCove(d.cove);
+          else if (d.action === 'puerto') { this.close(); nav.showPort(); }
           else this.openPort();
         };
       });

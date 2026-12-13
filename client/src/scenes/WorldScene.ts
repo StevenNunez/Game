@@ -6,6 +6,7 @@ import {
 import { store } from '../lib/store';
 import { net, type Peer } from '../lib/net';
 import { ui } from '../ui/panels';
+import { nav } from '../lib/nav';
 
 const SPEED = 220; // px/s, igual que el límite del servidor Colyseus
 const NEAR = 48;   // distancia para recoger en una veta
@@ -45,7 +46,7 @@ export class WorldScene extends Phaser.Scene {
     const cam = this.cameras.main;
     cam.setBounds(0, 0, WORLD_W, WORLD_H);
     cam.startFollow(this.player, true, 0.12, 0.12);
-    cam.setZoom(this.scale.width < 700 ? 0.8 : 1);
+    cam.setZoom(nav.dpr * (this.scale.width / nav.dpr < 700 ? 0.8 : 1));
     cam.setBackgroundColor('#123448');
 
     const kb = this.input.keyboard!;

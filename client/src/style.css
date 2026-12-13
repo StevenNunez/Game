@@ -92,3 +92,19 @@ button.primary { padding: 11px; font-size: 16px; border-radius: 8px; }
 button.small { font-size: 13px; justify-self: center; }
 #msg { margin: 0; min-height: 1.4em; font-size: 14px; text-align: center; }
 #msg.ok { color: #9fd8a8; }
+
+/* ---------- Panel de edificio ---------- */
+.bar { height: 8px; background: #0a141b; border-radius: 4px; overflow: hidden; margin: 6px 0 4px; border: 1px solid var(--line); }
+.bar i { display: block; height: 100%; background: linear-gradient(90deg, #d9643a, #ffd27a); transition: width 0.9s linear; }
+.works { list-style: none; padding: 0 !important; }
+.works li { margin-bottom: 8px; }
+.cost-line { line-height: 1.7; }
+button.primary-wide { width: 100%; padding: 10px; font-size: 16px; }
+
+@media (max-height: 520px), (max-width: 600px) {
+  .hud { padding: 5px 8px; gap: 4px; }
+  .hud-left, .hud-right { gap: 6px; }
+  .res, .cove-name { font-size: 12.5px; }
+  .hud button { padding: 4px 8px; font-size: 12.5px; }
+  .panel { top: 44px; }
+}
