@@ -32,7 +32,7 @@ export interface CoveInfo {
 }
 export interface GameState {
   now: string;
-  player: { id: string; name: string; cove_id: number; chronicle_read_at: string; created_at: string } | null;
+  player: { id: string; name: string; cove_id: number; chronicle_read_at: string; created_at: string; notify_email?: boolean } | null;
   port: Port;
   cove: { id: number; name: string; x: number; y: number; zone: number; recurso: Recurso };
   queue: QueueItem[];
@@ -63,6 +63,7 @@ export const api = {
   collect: (node: number) => rpc<{ gained: Record<string, number>; state: GameState }>('collect_node', { p_node: node }),
   chronicle: () => rpc<Chronicle>('get_chronicle'),
   markRead: () => rpc<void>('mark_chronicle_read'),
+  setNotifyEmail: (on: boolean) => rpc<GameState>('set_notify_email', { p_on: on }),
 };
 
 export async function currentSession(): Promise<Session | null> {

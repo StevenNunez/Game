@@ -44,6 +44,7 @@ Proyecto del prototipo: `https://khsvnnacnsxdhugnpvft.supabase.co` (ref `khsvnna
    1. `20261213000001_pleamar_schema.sql` (tablas, reglas, RLS)
    2. `20261213000002_pleamar_seed.sql` (caletas y vetas)
    3. `20261213000003_pleamar_cron.sql` (activa pg_cron y programa el tick cada 10 minutos)
+   4. `20261213000004_the_live_notifications.sql` (avisos por correo; ver «Correos» más abajo)
 
    Si prefieres la CLI: `supabase link --project-ref khsvnnacnsxdhugnpvft` y luego `supabase db push`.
 2. **Autenticación.** En **Authentication → Sign In / Providers**, deja activo **Email**. Para un grupo chico de amigos puedes desactivar **Confirm email** y así entran sin confirmar el correo.
@@ -53,6 +54,25 @@ Proyecto del prototipo: `https://khsvnnacnsxdhugnpvft.supabase.co` (ref `khsvnna
    3. En Supabase, **Authentication → Sign In / Providers → Google**: actívalo y pega ahí el Client ID y el Client secret. Guarda.
 4. **URL del sitio.** En **Authentication → URL Configuration**, pon la URL de Vercel en **Site URL** (y en **Redirect URLs**), para que los enlaces de confirmación lleven al juego.
 5. **Claves.** En **Project Settings → API Keys** están la URL del proyecto y la **publishable key** (o la `anon` key en proyectos antiguos). Las dos son públicas por diseño: la seguridad está en RLS. **No uses la `service_role` / secret key** en ningún lado de este proyecto.
+
+### Correos (avisos a los jugadores)
+
+Funcionan igual que en CateringApp: la base de datos llama a la Edge Function `notify`, que envía por SMTP (Zoho). Avisa de la bienvenida, de una partida que viene hacia tu caleta y de un asalto recibido (con enlace a la crónica). Cada jugador puede apagarlos en «Mi puerto».
+
+1. **Publicar la función.** Con la CLI: `supabase functions deploy notify --no-verify-jwt --project-ref khsvnnacnsxdhugnpvft`. O en el panel: **Edge Functions → Deploy a new function → Via Editor**, nómbrala `notify`, pega `supabase/functions/notify/index.ts` y desactiva **Verify JWT** (la función se protege con su propia clave compartida).
+2. **Contraseña SMTP** (la misma de CateringApp), en uno de estos dos lugares, nunca en el repo:
+   - **Edge Functions → Secrets**: agrega `SMTP_PASS`; o
+   - **SQL Editor**: `select vault.create_secret('<contraseña>', 'smtp_pass');`
+3. **Datos del correo.** En **SQL Editor**, con los mismos valores que tiene CateringApp en su `app_settings`:
+   ```sql
+   insert into public.app_settings (key, value) values
+     ('notify_url', 'https://khsvnnacnsxdhugnpvft.supabase.co/functions/v1/notify'),
+     ('site_url',   'https://<tu-url-de-vercel>'),
+     ('smtp_user',  '<el mismo correo remitente de CateringApp>')
+   on conflict (key) do update set value = excluded.value;
+   ```
+   `smtp_host` (smtp.zoho.com), `smtp_port` (465) y `mail_from_name` (The Live) ya vienen puestos; cámbialos igual si CateringApp usa otros.
+4. **Probar.** En **SQL Editor**: `select public.notify_event('test', 'manual');` manda un correo de prueba a `smtp_user`. Si no llega, mira `select * from notification_log order by id desc;` (columna `error`) y los logs de la función.
 
 ### 2. Vercel
 

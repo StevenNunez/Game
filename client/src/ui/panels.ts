@@ -182,6 +182,9 @@ class UI {
         <button type="submit">Guardar órdenes</button>
       </form>
       ${p.muralla_danada ? `<button id="repair">Reparar la muralla ahora (${40 * p.muralla} piedra)</button>` : ''}
+      <h3>Avisos por correo</h3>
+      <label class="orders"><span><input type="checkbox" id="notify" ${s.player?.notify_email !== false ? 'checked' : ''}>
+        Avísame si viene una partida hacia mi caleta o si me asaltan.</span></label>
       <p><button id="home" class="link">Volver caminando a la caleta</button></p>
     `);
 
@@ -200,6 +203,8 @@ class UI {
     };
     const repair = this.panel.querySelector('#repair') as HTMLButtonElement | null;
     if (repair) repair.onclick = () => this.act(() => api.repairWall(), 'Muralla reparada.');
+    const notify = this.panel.querySelector('#notify') as HTMLInputElement;
+    notify.onchange = () => this.act(() => api.setNotifyEmail(notify.checked), notify.checked ? 'Avisos encendidos.' : 'Avisos apagados.');
     (this.panel.querySelector('#home') as HTMLButtonElement).onclick = () => { this.onGoHome(); this.close(); };
   }
 
