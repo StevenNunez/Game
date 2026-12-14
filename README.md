@@ -21,6 +21,8 @@ La pregunta que este prototipo quiere responder: **¿la gente vuelve a leer su c
 - **Colonias**: nueve yacimientos en islas y tierra adentro (bosques, cantera, salares, cobre y un lavadero de oro), con cupos compartidos entre caletas. La colonia junta su recurso sola y las barcas traen la carga.
 - **Madera y feria**: la madera hace barcas y el Fogón. Se tala, se trae de un bosque o se cambia en la feria, donde el recurso de tu caleta se paga mejor (10 dan 8; lo demás, 10 dan 5).
 - **Temporadas de 4 meses** (tres al año): ranking; al cierre, las tres mejores caletas ganan un título y oro para la siguiente, y la costa vuelve a empezar. La primera termina el 1 de mayo de 2027.
+- **Primeros pasos**: Nuna, la anciana del fogón, acompaña las primeras 9 metas. Cada meta da un premio, hay un regalo por volver cada día (racha de 7) y los niveles 2 y 3 se construyen en minutos.
+- **Sonido y celebraciones**: olas y fuego de fondo, efectos al construir, recoger y subir de nivel. Todo se genera en el navegador, sin archivos de audio. Se silencia con el botón de la barra.
 - **Pantalla para celular**: barra de navegación abajo (o al costado en horizontal), paneles como hoja inferior y un consejo con lo más urgente.
 - **Tres órdenes permanentes**: defender o esconder la carga según cuántos atacan, vender lo que sobra al mercader y reconstruir la muralla.
 - **La crónica**: un relato armado con plantillas desde los eventos, con decisiones al final (vengarse, reforzar, revisar órdenes).
@@ -58,6 +60,7 @@ Proyecto del prototipo: `https://khsvnnacnsxdhugnpvft.supabase.co` (ref `khsvnna
    5. `20261214000005_the_live_aldea.sql` (víveres, expediciones, guaridas y piratas)
    6. `20261214000006_the_live_oro.sql` (oro: escaso y útil)
    7. `20261215000007_the_live_colonias.sql` (Fogón, madera y barcas, colonias, trueque y temporadas)
+   8. `20261216000008_the_live_primeros_pasos.sql` (obras rápidas al inicio, premios por metas, regalo diario)
 
    Si prefieres la CLI: `supabase link --project-ref khsvnnacnsxdhugnpvft` y luego `supabase db push`.
 2. **Autenticación.** En **Authentication → Sign In / Providers**, deja activo **Email**. Para un grupo chico de amigos puedes desactivar **Confirm email** y así entran sin confirmar el correo.

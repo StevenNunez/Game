@@ -9,6 +9,7 @@ import { WorldScene } from './scenes/WorldScene';
 import { PortScene } from './scenes/PortScene';
 import { startTerrain } from './scenes/terrainJob';
 import { nav } from './lib/nav';
+import { initSfx } from './lib/sfx';
 
 async function start() {
   if (!configured) {
@@ -27,6 +28,7 @@ async function start() {
   await store.refreshWorld();
 
   ui.mount();
+  initSfx();
   // Dibujar a la resolución real de la pantalla (nítido en celulares)
   const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
   nav.dpr = dpr;

@@ -21,4 +21,7 @@ export const ICON = {
   guarida: svg('<path d="M6 3v18" stroke="#ddd" stroke-width="1.8"/><path d="M7 4h12l-3 4 3 4H7z" fill="#222"/><path d="M7 8h10" stroke="#c0392b" stroke-width="1.6"/>'),
   cronica: svg('<path d="M5 4h11l3 3v13H5z" fill="#e8dcc0"/><path d="M8 9h8M8 12h8M8 15h5" stroke="#7a6a4f" stroke-width="1.3"/>'),
   gestion: svg('<circle cx="12" cy="12" r="3.2" fill="none" stroke="#f1e6c8" stroke-width="1.8"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" stroke="#f1e6c8" stroke-width="1.8"/>'),
+  sonido: svg('<path d="M4 9h4l5-4v14l-5-4H4z" fill="#f1e6c8"/><path d="M16 8.5c1.5 1.8 1.5 5.2 0 7M18.5 6c3 3.3 3 8.7 0 12" stroke="#f1e6c8" stroke-width="1.6" fill="none" stroke-linecap="round"/>'),
+  mudo: svg('<path d="M4 9h4l5-4v14l-5-4H4z" fill="#9a8f78"/><path d="M16 9l5 6M21 9l-5 6" stroke="#e07a5f" stroke-width="1.8" stroke-linecap="round"/>'),
+  regalo: svg('<rect x="4" y="10" width="16" height="10" rx="1.5" fill="#c0563a"/><rect x="3" y="7" width="18" height="4" rx="1" fill="#e07a5f"/><path d="M12 7v13" stroke="#ffd27a" stroke-width="2.2"/><path d="M12 7c-2-4-6-3-5-1s5 1 5 1c2-4 6-3 5-1s-5 1-5 1" fill="none" stroke="#ffd27a" stroke-width="1.6"/>'),
 };

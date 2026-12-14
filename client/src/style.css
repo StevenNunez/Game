@@ -262,3 +262,62 @@ table.ranking tr.me { background: rgba(217,162,58,0.15); }
   .nav button { min-width: 0; font-size: 10px; }
   .nav button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+
+/* ---------- Sonido ---------- */
+.hud .sound { background: rgba(10,20,27,0.7); border: 1px solid var(--line); padding: 3px 6px; line-height: 0; }
+.hud .sound svg { width: 18px; height: 18px; }
+
+/* ---------- Números que saltan ---------- */
+.floater { position: fixed; transform: translateX(-50%); font-weight: bold; font-size: 15px; pointer-events: none; z-index: 30;
+  text-shadow: 0 1px 2px #000, 0 0 6px #000; animation: floatup 1.6s ease-out forwards; }
+.floater.up { color: #9be08a; }
+.floater.down { color: var(--bad); }
+@keyframes floatup { 0% { opacity: 0; transform: translate(-50%, 4px) scale(0.8); } 15% { opacity: 1; transform: translate(-50%, 10px) scale(1.15); }
+  100% { opacity: 0; transform: translate(-50%, 46px) scale(1); } }
+.spark { position: fixed; width: 7px; height: 7px; margin: -3px; border-radius: 50%; background: var(--gold); pointer-events: none; z-index: 40;
+  box-shadow: 0 0 8px var(--gold); animation: spark 0.9s ease-out forwards; }
+@keyframes spark { to { transform: translate(var(--dx), var(--dy)) scale(0.3); opacity: 0; } }
+
+/* ---------- Nuna, la anciana del fogón ---------- */
+.nuna { position: fixed; left: 10px; bottom: 10px; width: min(380px, calc(100vw - 20px)); display: flex; gap: 10px; align-items: flex-start;
+  background: linear-gradient(160deg, rgba(48,30,16,0.96), rgba(20,14,10,0.96)); border: 1px solid rgba(255,210,122,0.35);
+  border-radius: 14px; padding: 10px 30px 10px 10px; box-shadow: 0 6px 24px rgba(0,0,0,0.45); animation: nunaIn 0.35s ease-out; z-index: 5; }
+.nuna.hidden { display: none; }
+.nuna.important { border-color: var(--gold); box-shadow: 0 0 0 1px rgba(255,210,122,0.3), 0 6px 24px rgba(0,0,0,0.45), 0 0 22px rgba(255,180,70,0.25); }
+.nuna-face { width: 56px; height: 56px; flex: none; border-radius: 50%; border: 2px solid rgba(255,210,122,0.6); }
+.nuna-body { flex: 1; min-width: 0; }
+.nuna-name { display: block; color: var(--gold); font-size: 13px; letter-spacing: 0.02em; }
+.nuna-body p { margin: 2px 0 6px; font-size: 14px; font-style: italic; }
+.nuna-body p b { font-style: normal; }
+.nuna-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nuna-row button { margin-left: auto; }
+.nuna-x { position: absolute; top: 4px; right: 4px; background: none; color: var(--muted); padding: 2px 8px; font-size: 18px; line-height: 1; }
+.nuna.min { width: auto; padding: 0; border-radius: 50%; cursor: pointer; background: none; border: 0; box-shadow: none; }
+.nuna.min .nuna-face { width: 54px; height: 54px; box-shadow: 0 4px 14px rgba(0,0,0,0.5); }
+.nuna .dot { position: absolute; top: -2px; right: -2px; background: var(--bad); color: #fff; font-style: normal; font-weight: bold; border-radius: 10px;
+  padding: 0 6px; font-size: 12px; animation: pulse 1.2s infinite; }
+@keyframes nunaIn { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+.premio { display: inline-flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.premio .pr { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; color: var(--ink); }
+.premio svg { width: 15px; height: 15px; }
+button.claim { background: linear-gradient(180deg, #ffcf6a, #e09a2a); color: #2a1a0a; font-weight: bold; animation: glow 1.6s ease-in-out infinite; }
+button.claim svg { width: 16px; height: 16px; vertical-align: -3px; }
+@keyframes glow { 50% { box-shadow: 0 0 14px rgba(255,200,90,0.7); } }
+.streak { display: flex; gap: 5px; margin-bottom: 8px; }
+.streak i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(255,210,122,0.5); }
+.streak i.on { background: var(--gold); }
+.streak i.big { width: 18px; height: 18px; margin-top: -2px; }
+.metas li .premio { display: flex; margin-top: 3px; opacity: 0.85; }
+.metas li .claim { margin-left: auto; align-self: center; padding: 4px 10px; font-size: 13px; }
+@media (max-width: 1100px) {
+  .nuna { bottom: calc(64px + env(safe-area-inset-bottom)); left: 6px; }
+}
+@media (max-width: 700px), (max-height: 520px) {
+  .nuna { top: calc(86px + env(safe-area-inset-top)); bottom: auto; left: 6px; right: 6px; width: auto; padding: 8px 28px 8px 8px; }
+  .nuna.min { right: auto; }
+  .nuna-face { width: 44px; height: 44px; }
+  .nuna-body p { font-size: 13px; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .nuna { top: calc(50px + env(safe-area-inset-top)); right: auto; width: min(400px, 55vw); }
+}

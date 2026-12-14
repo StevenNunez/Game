@@ -26,6 +26,14 @@ const BASE: Record<Edificio, { piedra: number; sal: number; cobre: number; min: 
 /** Oro que pide una obra: desde el nivel 4, 5 por cada nivel sobre el 3. */
 export const oroNivel = (level: number) => Math.max(0, level - 3) * 5;
 
+/** Los primeros niveles son rápidos: nivel 2 en minutos, nivel 3 en un rato, nivel 4 en horas. */
+function obraSegs(min: number, level: number) {
+  if (level <= 2) return min * 4;
+  if (level === 3) return min * 20;
+  if (level === 4) return min * 60 * 4;
+  return min * 60 * Math.pow(2, level - 1);
+}
+
 /** Costo y duración (segundos) de subir un edificio al nivel `level`. */
 export function buildCost(b: Edificio, level: number) {
   const k = Math.pow(1.7, level - 1);
@@ -36,7 +44,7 @@ export function buildCost(b: Edificio, level: number) {
     cobre: Math.round(base.cobre * k),
     oro: oroNivel(level),
     madera: b === 'fogon' ? Math.round(50 * k) : 0,
-    secs: base.min * 60 * Math.pow(2, level - 1),
+    secs: obraSegs(base.min, level),
   };
 }
 

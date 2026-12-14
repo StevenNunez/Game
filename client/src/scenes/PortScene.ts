@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { isLowTide } from '@pleamar/shared/world';
 import { EDIFICIO_INFO, eraDe, type Edificio } from '@pleamar/shared/rules';
 import { store } from '../lib/store';
+import { play } from '../lib/sfx';
 import { ui } from '../ui/panels';
 import type { QueueItem } from '../lib/api';
 
@@ -486,7 +487,8 @@ export class PortScene extends Phaser.Scene {
       if (new Date(q.finishes_at).getTime() <= now && !this.celebrated.has(q.id)) {
         this.celebrated.add(q.id);
         const plot = this.plots.find((p) => p.kind === (q.building ?? 'campamento'));
-        if (plot) this.celebrate(plot);
+        if (plot) this.celebrate(plot, q.kind === 'edificio' ? q.target_level ?? 0 : 0);
+        play(q.kind === 'edificio' ? 'nivel' : 'recoger');
         ui.toast(q.kind === 'edificio'
           ? `¡${EDIFICIO_INFO[q.building as Edificio].nombre} nivel ${q.target_level} terminado!`
           : `${q.amount} guerreros terminaron su entrenamiento.`);
@@ -499,8 +501,20 @@ export class PortScene extends Phaser.Scene {
     this.updateBars();
   }
 
-  private celebrate(plot: Plot) {
-    for (let i = 0; i < 24; i++) {
+  private celebrate(plot: Plot, lvl = 0) {
+    const cy = plot.y - plot.h / 2;
+    if (lvl) {
+      // un anillo de luz, el cartel «¡Nivel N!» y un saltito de la cámara
+      const ring = this.add.circle(plot.x, cy, 10, 0xffd27a, 0).setStrokeStyle(4, 0xffd27a, 0.9).setDepth(43);
+      this.tweens.add({ targets: ring, scale: Math.max(plot.w, plot.h) / 12, alpha: 0, duration: 900, ease: 'Cubic.out', onComplete: () => ring.destroy() });
+      const t = this.add.text(plot.x, cy, `¡Nivel ${lvl}!`, {
+        fontFamily: 'Georgia, serif', fontSize: `${Math.round(26 * this.labelScale)}px`, color: '#ffd27a', stroke: '#2a1a0a', strokeThickness: 5 * this.labelScale,
+      }).setOrigin(0.5).setDepth(44).setScale(0.3);
+      this.tweens.add({ targets: t, scale: 1, duration: 420, ease: 'Back.out' });
+      this.tweens.add({ targets: t, y: cy - 70 * this.labelScale, alpha: 0, delay: 1300, duration: 900, ease: 'Cubic.in', onComplete: () => t.destroy() });
+      this.cameras.main.shake(180, 0.003);
+    }
+    for (let i = 0; i < (lvl ? 40 : 24); i++) {
       const c = this.add.circle(plot.x, plot.y - plot.h / 2, 4, Phaser.Utils.Array.GetRandom([0xffd27a, 0xffffff, 0xd9643a]), 1).setDepth(43);
       const a = Math.random() * Math.PI * 2;
       const d = Phaser.Math.Between(60, 140);

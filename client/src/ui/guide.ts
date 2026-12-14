@@ -1,6 +1,6 @@
 // Guía del jugador: qué falta para la próxima obra, metas y tabla de niveles.
 import { store } from '../lib/store';
-import type { GameState } from '../lib/api';
+import type { GameState, Premio } from '../lib/api';
 import {
   EDIFICIOS, EDIFICIO_INFO, buildCost, MAX_LEVEL, produccion, EXPEDICION, GENTE_EN_CASA, expedicionMin,
   MADERA_MONTE, truequeTasa, eraDe, coloniasMax, fogonParaColonias, PREMIOS,
@@ -111,41 +111,79 @@ export function proximaObra(s: GameState, r: Res) {
 }
 
 // ---------- Metas ----------
-interface Meta { text: string; how: string; done: boolean }
+// Cada meta tiene premio (lo da el servidor con claim_goal) y una frase de
+// Nuna, la anciana del fogón, que acompaña los primeros pasos.
+export interface Meta { key: string; text: string; how: string; done: boolean; dice: string; go: string }
+
+const ir = (b: Edificio) => `data-open="building" data-b="${b}"`;
 
 export function metas(s: GameState): Meta[] {
   const p = s.port;
   const all = (n: number) => EDIFICIOS.every((b) => p[b] >= n);
-  const fuera = s.expeditions.length > 0 || localStorage.getItem('thelive.exp') === '1';
+  const fuera = s.expeditions.some((e) => e.kind === 'recoleccion') || localStorage.getItem('thelive.exp') === '1';
+  const veta = ({ piedra: 'la cantera', sal: 'las salinas', cobre: 'la mina' } as const)[s.cove.recurso];
   return [
-    { text: 'Sube la Casa del Fogón a nivel 2', how: 'Es el centro de la caleta: ningún edificio puede pasar su nivel, y con nivel 2 ya puedes fundar una colonia.', done: p.fogon >= 2 },
-    { text: 'Mejora tu explotación a nivel 2', how: 'Produce más de tu recurso principal y hace sitio para más gente.', done: p.explotacion >= 2 },
-    { text: 'Manda tu primera expedición', how: 'En Expediciones: elige a cuántos mandas y a qué. Vuelven con la carga.', done: fuera },
-    { text: 'Almacén a nivel 2', how: 'Guarda más y protege una parte en la bodega, donde nadie la puede saquear.', done: p.almacen >= 2 },
-    { text: 'Campamento a nivel 2 y 10 guerreros', how: 'Los guerreros defienden la caleta de piratas y vecinos, y atacan guaridas.', done: p.campamento >= 2 && p.guerreros >= 10 },
-    { text: 'Muralla a nivel 2', how: 'Cada nivel suma 15% a la defensa.', done: p.muralla >= 2 },
-    { text: 'Funda tu primera colonia', how: 'En Colonias: elige un yacimiento con lo que a tu caleta le falta (madera, cobre, sal...) y manda colonos en una barca.', done: s.colonies.length > 0 },
-    { text: 'Trae carga de una colonia', how: 'Las barcas van a la colonia y vuelven con lo que juntó.', done: localStorage.getItem('thelive.carga') === '1' || s.expeditions.some((e) => e.kind === 'transporte') },
-    { text: 'Junta 15 de oro', how: 'Las obras de nivel 4 piden oro: lávalo en bajamar, busca restos de barcos o asalta una guarida.', done: Number(p.oro) >= 15 || EDIFICIOS.some((b) => p[b] >= 4) },
-    { text: 'Primera obra de nivel 4', how: 'Desde aquí cada nivel pide oro (5 por nivel sobre el 3).', done: EDIFICIOS.some((b) => p[b] >= 4) },
-    { text: 'Fogón a nivel 4: era de las chalupas', how: 'Las chalupas cargan 250 cada una (las balsas, 100).', done: p.fogon >= 4 },
-    { text: 'Explotación a nivel 5', how: 'Tu caleta produce 100 por hora de su recurso.', done: p.explotacion >= 5 },
-    { text: 'Tres colonias', how: 'Con el Fogón en nivel 8 puedes tener tres.', done: s.colonies.length >= 3 },
-    { text: 'Fogón a nivel 7: era de las lanchas a vela', how: 'Las lanchas cargan 500 cada una.', done: p.fogon >= 7 },
-    { text: 'Todos los edificios a nivel 5', how: 'Una caleta firme: aguanta a los piratas y crece sola.', done: all(5) },
-    { text: 'Explotación a nivel 10', how: 'El máximo: 200 por hora.', done: p.explotacion >= 10 },
-    { text: 'Caleta completa: todo a nivel 10', how: 'La caleta más grande de la costa. Y a pelear el primer lugar de la temporada.', done: all(MAX_LEVEL) },
+    { key: 'fogon2', text: 'Sube la Casa del Fogón a nivel 2', how: 'Es el centro de la caleta: ningún edificio puede pasar su nivel, y con nivel 2 ya puedes fundar una colonia.', done: p.fogon >= 2,
+      dice: 'Todo empieza junto al fuego. Agranda la Casa del Fogón: ningún techo de la caleta puede ser más alto que el suyo.', go: ir('fogon') },
+    { key: 'expl2', text: 'Mejora tu explotación a nivel 2', how: 'Produce más de tu recurso principal y hace sitio para más gente.', done: p.explotacion >= 2,
+      dice: `Nuestra gente vive de ${veta}. Trabájala mejor y dará más, día y noche.`, go: ir('explotacion') },
+    { key: 'exp1', text: 'Manda tu primera expedición', how: 'En Expediciones: elige a cuántos mandas y a qué. Vuelven con la carga.', done: fuera,
+      dice: 'Las cosas no llegan solas. Manda a algunos a buscar: el mar deja regalos en la orilla.', go: 'data-open="expeditions"' },
+    { key: 'alm2', text: 'Almacén a nivel 2', how: 'Guarda más y protege una parte en la bodega, donde nadie la puede saquear.', done: p.almacen >= 2,
+      dice: 'Lo que juntas, otro lo va a querer. Agranda el almacén y esconde una parte bajo tierra.', go: ir('almacen') },
+    { key: 'camp2', text: 'Campamento a nivel 2 y 10 guerreros', how: 'Los guerreros defienden la caleta de piratas y vecinos, y atacan guaridas.', done: p.campamento >= 2 && p.guerreros >= 10,
+      dice: 'Hay humo en el horizonte: no todos los clanes vienen en paz. Que haya por lo menos diez lanzas.', go: ir('campamento') },
+    { key: 'mur2', text: 'Muralla a nivel 2', how: 'Cada nivel suma 15% a la defensa.', done: p.muralla >= 2,
+      dice: 'Una buena empalizada deja dormir tranquilo. Levántala.', go: ir('muralla') },
+    { key: 'colonia1', text: 'Funda tu primera colonia', how: 'En Colonias: elige un yacimiento con lo que a tu caleta le falta (madera, cobre, sal...) y manda colonos en una barca.', done: s.colonies.length > 0,
+      dice: 'Nuestra veta no da todo lo que hace falta. Otras orillas sí: manda colonos en una balsa.', go: 'data-open="colonies"' },
+    { key: 'carga1', text: 'Trae carga de una colonia', how: 'Las barcas van a la colonia y vuelven con lo que juntó.', done: localStorage.getItem('thelive.carga') === '1' || s.expeditions.some((e) => e.kind === 'transporte'),
+      dice: 'Una colonia no sirve si su carga se queda allá. Manda barcas a traerla.', go: 'data-open="colonies"' },
+    { key: 'oro15', text: 'Junta 15 de oro', how: 'Las obras de nivel 4 piden oro: lávalo en bajamar, busca restos de barcos o asalta una guarida.', done: Number(p.oro) >= 15 || EDIFICIOS.some((b) => p[b] >= 4),
+      dice: 'Cuando el mar se retira, el oro brilla en las quebradas. Lo vas a necesitar para obras grandes.', go: 'data-open="expeditions" data-dest="oro" data-n="2"' },
+    { key: 'nivel4', text: 'Primera obra de nivel 4', how: 'Desde aquí cada nivel pide oro (5 por nivel sobre el 3).', done: EDIFICIOS.some((b) => p[b] >= 4),
+      dice: 'Ya no somos un campamento. Haz tu primera obra grande.', go: 'data-open="guide"' },
+    { key: 'fogon4', text: 'Fogón a nivel 4: era de las chalupas', how: 'Las chalupas cargan 250 cada una (las balsas, 100).', done: p.fogon >= 4,
+      dice: 'Con un fogón grande aprendemos a hacer chalupas: llevan más del doble que una balsa.', go: ir('fogon') },
+    { key: 'expl5', text: 'Explotación a nivel 5', how: 'Tu caleta produce 100 por hora de su recurso.', done: p.explotacion >= 5,
+      dice: 'Que la veta trabaje por nosotros.', go: ir('explotacion') },
+    { key: 'colonia3', text: 'Tres colonias', how: 'Con el Fogón en nivel 8 puedes tener tres.', done: s.colonies.length >= 3,
+      dice: 'Tres orillas con nuestro fuego. Así crece un pueblo.', go: 'data-open="colonies"' },
+    { key: 'fogon7', text: 'Fogón a nivel 7: era de las lanchas a vela', how: 'Las lanchas cargan 500 cada una.', done: p.fogon >= 7,
+      dice: 'Los jóvenes quieren atar telas a los palos para que el viento empuje. Déjalos.', go: ir('fogon') },
+    { key: 'todo5', text: 'Todos los edificios a nivel 5', how: 'Una caleta firme: aguanta a los piratas y crece sola.', done: all(5),
+      dice: 'Una caleta firme, de punta a punta.', go: 'data-open="port"' },
+    { key: 'expl10', text: 'Explotación a nivel 10', how: 'El máximo: 200 por hora.', done: p.explotacion >= 10,
+      dice: 'Nunca nadie sacó tanto de esta tierra.', go: ir('explotacion') },
+    { key: 'todo10', text: 'Caleta completa: todo a nivel 10', how: 'La caleta más grande de la costa. Y a pelear el primer lugar de la temporada.', done: all(MAX_LEVEL),
+      dice: 'Cuando yo era niña, aquí solo había rocas. Mira lo que hiciste.', go: 'data-open="port"' },
   ];
 }
+
+const PREMIO_NOMBRE: Record<string, string> = { piedra: 'piedra', sal: 'sal', cobre: 'cobre', madera: 'madera', viveres: 'víveres', oro: 'oro', guerreros: 'guerreros', barcas: 'barca' };
+/** «100 piedra, 100 madera y 1 barca» */
+export const premioTxt = (r: Premio | undefined) =>
+  r ? y(Object.entries(r).filter(([, n]) => n).map(([k, n]) => `${n} ${n === 1 || k !== 'barcas' ? PREMIO_NOMBRE[k] : 'barcas'}`)) : '';
+export const premioHtml = (r: Premio | undefined) =>
+  r ? Object.entries(r).filter(([, n]) => n).map(([k, n]) => `<span class="pr">${ICON[k as keyof typeof ICON] ?? ''}${n}</span>`).join('') : '';
+
+/** Metas cumplidas cuyo premio no se ha recibido. */
+export const porCobrar = (s: GameState) => metas(s).filter((m) => m.done && !s.goals.claimed.includes(m.key) && s.goals.rewards[m.key]);
 
 // ---------- La guía completa ----------
 export function guideHtml(s: GameState, r: Res): string {
   const ms = metas(s);
   const hechas = ms.filter((m) => m.done).length;
   const actual = ms.findIndex((m) => !m.done);
-  const metasHtml = ms.map((m, i) => `<li class="${m.done ? 'done' : i === actual ? 'now' : ''}">
+  const metasHtml = ms.map((m, i) => {
+    const premio = s.goals.rewards[m.key];
+    const cobrar = m.done && premio && !s.goals.claimed.includes(m.key);
+    return `<li class="${m.done ? 'done' : i === actual ? 'now' : ''}">
       <span class="check">${m.done ? '✓' : i === actual ? '›' : ''}</span>
-      <div><b>${esc(m.text)}</b>${i === actual ? `<small>${esc(m.how)}</small>` : ''}</div></li>`).join('');
+      <div><b>${esc(m.text)}</b>${i === actual ? `<small>${esc(m.how)}</small>` : ''}
+        ${premio && !(m.done && !cobrar) ? `<span class="premio">${premioHtml(premio)}</span>` : ''}</div>
+      ${cobrar ? `<button class="claim" data-claim="${m.key}">Recibir</button>` : ''}</li>`;
+  }).join('');
 
   const obra = proximaObra(s, r);
   let paso = '';
@@ -196,7 +234,7 @@ export function guideHtml(s: GameState, r: Res): string {
     <h3>Qué puedes hacer</h3>
     <div class="howto">${hacer.map(([i, t, d]) => `<div>${i}<p><b>${t}</b><small>${d}</small></p></div>`).join('')}</div>
     <h3>Edificios y niveles</h3>
-    <p class="muted">Hay 5 edificios y cada uno llega hasta el nivel ${MAX_LEVEL}, pero ninguno puede pasar a la Casa del Fogón. Cada nivel cuesta 1,7 veces más que el anterior y tarda el doble; desde el nivel 4 piden oro.
+    <p class="muted">Hay 5 edificios y cada uno llega hasta el nivel ${MAX_LEVEL}, pero ninguno puede pasar a la Casa del Fogón. Cada nivel cuesta 1,7 veces más que el anterior. Los primeros son rápidos (el nivel 2 sale en minutos) y desde el 5 cada nivel tarda el doble; desde el nivel 4 piden oro.
       Tu Fogón está en nivel ${s.port.fogon}: ${eraDe(s.port.fogon).nombre.toLowerCase()}, ${coloniasMax(s.port.fogon)} colonia${coloniasMax(s.port.fogon) === 1 ? '' : 's'}${coloniasMax(s.port.fogon) < 3 ? ` (la siguiente con nivel ${fogonParaColonias(coloniasMax(s.port.fogon) + 1)})` : ''}.
       Te quedan <b>${duration(quedan * 1000)}</b> de obras para completar la caleta.</p>
     ${tablas}

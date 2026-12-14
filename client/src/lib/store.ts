@@ -26,6 +26,9 @@ class Store {
     state.sites ??= [];
     state.fleet ??= { out: 0, max: 0, carga: 0, era: 1, colonias_max: 0 };
     state.season ??= null;
+    // por si falta la migración 0008 (premios y regalo diario)
+    state.goals ??= { claimed: [], rewards: {} };
+    state.daily ??= null;
     this.state = state;
     if (state.now) this.clockSkew = new Date(state.now).getTime() - Date.now();
     this.emit();

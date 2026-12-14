@@ -13,7 +13,10 @@ import { isLowTide, tideCalendar, RECURSOS, type ResourceNode } from '@pleamar/s
 import { ICON } from './icons';
 import { el, esc, root, duration, dateTime } from './dom';
 import { nav } from '../lib/nav';
-import { falta, irABuscar, proximaObra, nombreEdificio, guideHtml } from './guide';
+import { falta, irABuscar, proximaObra, nombreEdificio, guideHtml, premioTxt } from './guide';
+import { nunaView, NUNA } from './nuna';
+import { play, setSonido, sonidoActivo, setCerca, type Sfx } from '../lib/sfx';
+import type { Premio } from '../lib/api';
 
 type PanelKind = 'port' | 'cove' | 'chronicle' | 'tide' | 'building' | 'world' | 'home' | 'expeditions' | 'lairs' | 'lair' | 'guide' | 'colonies' | 'season' | null;
 
@@ -33,12 +36,15 @@ class UI {
   private expCount: Partial<Record<Destino, number>> = {};
   private expFocus: Destino | null = null;
   private guideShown = false;
-  private pendingGuide = false;
   private nav!: HTMLElement;
   private alerts!: HTMLElement;
   private lastHud = '';
   private nearNode: ResourceNode | null = null;
   private busy = false;
+  private nunaBox!: HTMLElement;
+  private lastNuna = '';
+  private nunaKey = '';
+  private prevRes: Record<string, number> | null = null;
 
   mount() {
     const r = root();
@@ -50,7 +56,8 @@ class UI {
     this.toastBox = el('div', 'toasts');
     this.collectBtn = el('button', 'collect hidden', 'Recoger (E)');
     this.collectBtn.onclick = () => this.onCollect();
-    r.append(this.hud, this.alerts, this.nav, this.panel, this.toastBox, this.collectBtn);
+    this.nunaBox = el('div', 'nuna hidden');
+    r.append(this.hud, this.alerts, this.nunaBox, this.nav, this.panel, this.toastBox, this.collectBtn);
 
     const onOpen = (e: Event) => {
       const a = (e.target as HTMLElement).closest('[data-open]') as HTMLElement | null;
@@ -83,6 +90,21 @@ class UI {
     this.nav.addEventListener('click', onOpen);
     this.alerts.addEventListener('click', onOpen);
     this.panel.addEventListener('click', onOpen);
+    this.nunaBox.addEventListener('click', onOpen);
+    // premios: de las metas (en la Guía o con Nuna) y el regalo del día
+    const onClaim = (e: Event) => {
+      const t = e.target as HTMLElement;
+      const c = t.closest('[data-claim]') as HTMLElement | null;
+      if (c) { e.stopPropagation(); this.claim(c, () => api.claimGoal(c.dataset.claim!)); return; }
+      const d = t.closest('[data-daily]') as HTMLElement | null;
+      if (d) { e.stopPropagation(); this.claim(d, () => api.claimDaily()); return; }
+      if (t.closest('[data-nuna-min]')) { localStorage.setItem('thelive.nuna', 'min'); this.renderNuna(true); return; }
+      if (t.closest('.nuna.min')) { localStorage.removeItem('thelive.nuna'); this.renderNuna(true); return; }
+      if (t.closest('[data-sound]')) { setSonido(!sonidoActivo()); this.lastHud = ''; this.renderHud(); if (sonidoActivo()) play('tap'); }
+    };
+    this.nunaBox.addEventListener('click', onClaim, true);
+    this.panel.addEventListener('click', onClaim, true);
+    this.hud.addEventListener('click', onClaim, true);
 
     store.on(() => {
       this.renderHud();
@@ -98,7 +120,7 @@ class UI {
       if (this.open === 'guide') this.renderGuide();
       if (this.open === 'colonies') this.renderColonies();
     });
-    nav.on(() => { this.renderHud(); if (nav.view === 'port') this.setNearNode(null); });
+    nav.on(() => { this.renderHud(); setCerca(nav.view === 'port'); if (nav.view === 'port') this.setNearNode(null); });
     setInterval(() => { this.renderHud(); this.tickCountdowns(); this.checkDue(); }, 1000);
     this.renderHud();
   }
@@ -107,24 +129,20 @@ class UI {
   private renderHud() {
     const s = store.state;
     if (!s) return;
-    // la primera vez que alguien entra, la guía se abre sola
     if (!this.guideShown && s.port) {
       this.guideShown = true;
-      if (!localStorage.getItem('thelive.guia')) {
-        localStorage.setItem('thelive.guia', '1');
-        // si está abierta la crónica de bienvenida, la guía sale al cerrarla
-        setTimeout(() => { if (this.open) this.pendingGuide = true; else this.openGuide(); }, 1200);
-      }
+      // ya no se abre la guía entera: Nuna lleva los primeros pasos
+      localStorage.setItem('thelive.guia', '1');
     }
     const r = store.resources();
     const now = store.serverNow();
     const low = isLowTide(now);
     const next = tideCalendar(now, 1)[0];
-    const chip = (k: string, icon: string, val: string, title: string, cls = '') =>
-      `<span class="chip ${cls}" title="${esc(title)}" data-open="${k}">${icon}<b>${val}</b></span>`;
+    const chip = (k: string, icon: string, val: string, title: string, cls = '', rk = '') =>
+      `<span class="chip ${cls}" title="${esc(title)}" data-open="${k}"${rk ? ` data-r="${rk}"` : ''}>${icon}<b>${val}</b></span>`;
     const res = RECURSOS.map((k) => {
       const rate = produccion(s.cove.recurso, k, s.port.explotacion) * (r.hambre ? 0.5 : 1);
-      return chip('port', ICON[k], String(r[k]), `${NOMBRE_RECURSO[k]}: +${rate}/h · máximo ${r.cap}`, r[k] >= r.cap ? 'full' : '');
+      return chip('port', ICON[k], String(r[k]), `${NOMBRE_RECURSO[k]}: +${rate}/h · máximo ${r.cap}`, r[k] >= r.cap ? 'full' : '', k);
     }).join('');
     const vivCls = r.hambre ? 'bad pulse' : r.horas < 8 ? 'warn' : '';
     const vivTitle = r.hambre ? 'Sin víveres: hay hambre' : r.net >= 0 ? `Víveres: sobran ${r.net.toFixed(1)}/h` : `Víveres: alcanzan para ${duration(r.horas * 3600e3)}`;
@@ -134,17 +152,20 @@ class UI {
         <span class="cove-name">${esc(s.cove.name)}</span>
         <div class="chips">
           ${res}
-          ${chip('colonies', ICON.madera, String(r.madera), `Madera: +${MADERA_MONTE}/h del monte. Para el Fogón, las barcas y las colonias.`, r.madera >= r.cap ? 'full' : '')}
-          ${chip('expeditions', ICON.viveres, String(r.viveres), vivTitle, vivCls)}
+          ${chip('colonies', ICON.madera, String(r.madera), `Madera: +${MADERA_MONTE}/h del monte. Para el Fogón, las barcas y las colonias.`, r.madera >= r.cap ? 'full' : '', 'madera')}
+          ${chip('expeditions', ICON.viveres, String(r.viveres), vivTitle, vivCls, 'viveres')}
           ${chip('expeditions', ICON.gente, `${r.gente}${away ? `<small>+${away}</small>` : ''}`, `Gente en la caleta: ${r.gente} de ${r.gmax}${away ? ` · ${away} afuera` : ''}`)}
-          ${chip('port', ICON.guerreros, String(s.port.guerreros), 'Guerreros')}
-          ${chip('expeditions', ICON.oro, String(r.oro), 'Oro: escaso. Sirve para obras de nivel 4 o más, mercenarios y el mercader.', 'gold')}
+          ${chip('port', ICON.guerreros, String(s.port.guerreros), 'Guerreros', '', 'guerreros')}
+          ${chip('expeditions', ICON.oro, String(r.oro), 'Oro: escaso. Sirve para obras de nivel 4 o más, mercenarios y el mercader.', 'gold', 'oro')}
           ${chip('colonies', ICON.barca, `${r.barcasLibres}<small>/${s.port.barcas ?? 0}</small>`, `${eraDe(s.port.fogon ?? 1).nombre}: ${r.barcasLibres} barcas en la caleta de ${s.port.barcas ?? 0}`)}
           ${s.season ? chip('season', ICON.trofeo, `${Math.max(0, Math.ceil((new Date(s.season.ends_at).getTime() - now) / 86400e3))}d`, `${s.season.name}: termina en ${duration(new Date(s.season.ends_at).getTime() - now)}`) : ''}
         </div>
+        <button data-sound="1" class="sound" title="${sonidoActivo() ? 'Silenciar' : 'Activar el sonido'}">${sonidoActivo() ? ICON.sonido : ICON.mudo}</button>
         <button data-open="tide" class="tide ${low ? 'low' : 'high'}" title="Calendario de mareas">${low ? 'Bajamar' : 'Pleamar'}<small> · ${duration(next.at - now)}</small></button>
       </div>`;
     if (html !== this.lastHud) { this.hud.innerHTML = html; this.lastHud = html; }
+    this.floatDeltas({ piedra: r.piedra, sal: r.sal, cobre: r.cobre, madera: r.madera, viveres: r.viveres, oro: r.oro, guerreros: s.port.guerreros });
+    this.renderNuna();
     // los avisos van justo debajo de la barra, que puede ocupar una o dos líneas
     const abajo = window.matchMedia('(max-width: 700px), (max-height: 520px)').matches; // en el teléfono van abajo
     const top = abajo ? '' : `${Math.round(this.hud.querySelector('.hud-row')?.getBoundingClientRect().bottom ?? 44) + 8}px`;
@@ -172,6 +193,85 @@ class UI {
     if (this.nav.innerHTML !== navHtml) this.nav.innerHTML = navHtml;
   }
 
+  /** Números que saltan sobre la barra cuando algo sube o baja de golpe. */
+  private floatDeltas(now: Record<string, number>) {
+    const prev = this.prevRes;
+    this.prevRes = now;
+    if (!prev) return;
+    for (const k of Object.keys(now)) {
+      const d = now[k] - prev[k];
+      if (Math.abs(d) < 3) continue; // la producción normal sube de a poco
+      const c = this.hud.querySelector(`[data-r="${k}"]`);
+      if (!c) continue;
+      const b = c.getBoundingClientRect();
+      const f = el('div', `floater ${d > 0 ? 'up' : 'down'}`, `${d > 0 ? '+' : '−'}${Math.abs(Math.round(d))}`);
+      f.style.left = `${b.left + b.width / 2}px`;
+      f.style.top = `${b.bottom}px`;
+      root().append(f);
+      setTimeout(() => f.remove(), 1600);
+    }
+  }
+
+  // ---------- Nuna: primeros pasos, premios y regalo del día ----------
+  private renderNuna(force = false) {
+    const s = store.state;
+    if (!s?.port) return;
+    const v = nunaView(s);
+    // en el teléfono, con un panel abierto no hay espacio
+    const tapado = !!this.open && window.matchMedia('(max-width: 1100px)').matches;
+    if (!v || tapado) {
+      if (!this.nunaBox.classList.contains('hidden')) this.nunaBox.classList.add('hidden');
+      this.lastNuna = '';
+      return;
+    }
+    // si hay algo nuevo que recibir, Nuna se abre sola
+    if (v.important && v.key !== this.nunaKey) localStorage.removeItem('thelive.nuna');
+    this.nunaKey = v.key;
+    const min = localStorage.getItem('thelive.nuna') === 'min';
+    const html = min
+      ? `${NUNA}${v.important ? '<i class="dot">!</i>' : ''}`
+      : `${NUNA}<div class="nuna-body"><b class="nuna-name">Nuna, la anciana del fogón</b>${v.html}</div>
+         <button class="nuna-x" data-nuna-min="1" aria-label="Achicar">–</button>`;
+    if (!force && html === this.lastNuna) return;
+    this.lastNuna = html;
+    this.nunaBox.className = `nuna${min ? ' min' : ''}${v.important ? ' important' : ''}`;
+    this.nunaBox.innerHTML = html;
+  }
+
+  private async claim(btn: HTMLElement, fn: () => Promise<{ reward: Premio; state: GameState; day?: number }>) {
+    if (this.busy) return;
+    this.busy = true;
+    (btn as HTMLButtonElement).disabled = true;
+    const at = btn.getBoundingClientRect(); // antes de que se redibuje
+    try {
+      const r = await fn();
+      store.set(r.state);
+      play('premio');
+      this.burst(at);
+      this.toast(`Recibiste ${premioTxt(r.reward)}.`);
+    } catch (e) {
+      play('error');
+      this.toast((e as Error).message, 'error');
+      (btn as HTMLButtonElement).disabled = false;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** Chispas doradas que salen de un botón. */
+  private burst(b: DOMRect) {
+    for (let i = 0; i < 18; i++) {
+      const p = el('i', 'spark');
+      const a = Math.random() * Math.PI * 2, d = 40 + Math.random() * 70;
+      p.style.left = `${b.left + b.width / 2}px`;
+      p.style.top = `${b.top + b.height / 2}px`;
+      p.style.setProperty('--dx', `${Math.cos(a) * d}px`);
+      p.style.setProperty('--dy', `${Math.sin(a) * d - 30}px`);
+      root().append(p);
+      setTimeout(() => p.remove(), 900);
+    }
+  }
+
   private lastDue = 0;
   /** Si volvió una expedición o llegaron piratas, pedir el estado nuevo. */
   private checkDue() {
@@ -193,7 +293,9 @@ class UI {
     const free = r.gente - GENTE_EN_CASA;
     if (r.hambre) return { text: 'Se acabaron los víveres: todo rinde a la mitad.', cta: 'Abastecer', open: 'expeditions' };
     if (r.horas < 8) return { text: `Los víveres alcanzan para ${duration(r.horas * 3600e3)}.`, cta: 'Mandar a pescar', open: 'expeditions' };
-    if (!s.queue.some((q) => q.kind === 'edificio')) {
+    // durante los primeros pasos manda Nuna: no dar dos consejos distintos
+    const guiando = nunaView(s) && localStorage.getItem('thelive.nuna') !== 'min';
+    if (!guiando && !s.queue.some((q) => q.kind === 'edificio')) {
       // los obreros están libres: decir qué obra sigue y qué falta para pagarla
       const o = proximaObra(s, r);
       if (o && !o.falta) return { text: `Los obreros están libres: ya puedes subir ${nombreEdificio(s, o.b)} a nivel ${o.level}.`, cta: 'Construir', open: 'building', attrs: `data-open="building" data-b="${o.b}"` };
@@ -242,7 +344,6 @@ class UI {
   }
 
   close() {
-    if (this.pendingGuide) { this.pendingGuide = false; this.openGuide(); return; }
     this.open = null;
     this.expFocus = null;
     this.panel.classList.add('hidden');
@@ -256,15 +357,17 @@ class UI {
     setTimeout(() => t.remove(), 5000);
   }
 
-  private async act(fn: () => Promise<GameState | void>, ok?: string) {
+  private async act(fn: () => Promise<GameState | void>, ok?: string, sfx?: Sfx) {
     if (this.busy) return;
     this.busy = true;
     try {
       const s = await fn();
       if (s) store.set(s);
       if (ok) this.toast(ok);
+      if (sfx) play(sfx);
       store.refreshWorld();
     } catch (e) {
+      play('error');
       this.toast((e as Error).message, 'error');
     } finally {
       this.busy = false;
@@ -385,14 +488,14 @@ class UI {
     this.panel.querySelectorAll<HTMLButtonElement>('[data-ship]').forEach((b) => {
       b.onclick = () => {
         localStorage.setItem('thelive.carga', '1');
-        this.act(() => api.shipCargo(Number(b.dataset.ship), Number(b.dataset.boats)), 'Las barcas zarparon a buscar la carga.');
+        this.act(() => api.shipCargo(Number(b.dataset.ship), Number(b.dataset.boats)), 'Las barcas zarparon a buscar la carga.', 'zarpar');
       };
     });
     this.panel.querySelectorAll<HTMLButtonElement>('[data-upcol]').forEach((b) => {
       b.onclick = () => this.act(() => api.upgradeColony(Number(b.dataset.upcol)), 'La colonia creció.');
     });
     this.panel.querySelectorAll<HTMLButtonElement>('[data-found]').forEach((b) => {
-      b.onclick = () => this.act(() => api.foundColony(Number(b.dataset.found)), 'Los colonos zarparon.');
+      b.onclick = () => this.act(() => api.foundColony(Number(b.dataset.found)), 'Los colonos zarparon.', 'zarpar');
     });
     this.panel.querySelectorAll<HTMLButtonElement>('[data-bstep]').forEach((b) => {
       b.onclick = () => { this.boatsN += Number(b.dataset.bstep); this.renderColonies(); };
@@ -518,7 +621,7 @@ class UI {
     `);
 
     this.panel.querySelectorAll<HTMLButtonElement>('[data-build]').forEach((b) => {
-      b.onclick = () => this.act(() => api.build(b.dataset.build as Edificio), 'Construcción en marcha.');
+      b.onclick = () => this.act(() => api.build(b.dataset.build as Edificio), 'Construcción en marcha.', 'obra');
     });
     (this.panel.querySelector('#train') as HTMLButtonElement).onclick = () => {
       const n = Number((this.panel.querySelector('#train-n') as HTMLInputElement).value);
@@ -626,7 +729,7 @@ class UI {
       ${build}
       ${extra}`);
     const b = this.panel.querySelector('#b-build') as HTMLButtonElement | null;
-    if (b) b.onclick = () => this.act(() => api.build(kind), 'Los obreros empezaron a trabajar.');
+    if (b) b.onclick = () => this.act(() => api.build(kind), 'Los obreros empezaron a trabajar.', 'obra');
     const t = this.panel.querySelector('#b-train') as HTMLButtonElement | null;
     if (t) t.onclick = () => {
       const n = Number((this.panel.querySelector('#b-train-n') as HTMLInputElement).value);
@@ -771,7 +874,7 @@ class UI {
         const n = this.expCount[d] ?? 1;
         this.expFocus = null;
         localStorage.setItem('thelive.exp', '1');
-        this.act(() => api.sendExpedition(d, n), `${n} de los tuyos salieron a ${EXPEDICION[d].verbo}.`);
+        this.act(() => api.sendExpedition(d, n), `${n} de los tuyos salieron a ${EXPEDICION[d].verbo}.`, 'zarpar');
       };
     });
     this.bindGold();
@@ -950,8 +1053,10 @@ class UI {
     try {
       const r = await api.collect(n.id);
       store.set(r.state);
+      play('recoger');
       this.toast(`Conseguiste ${lootText(r.gained)}.`);
     } catch (e) {
+      play('error');
       this.toast((e as Error).message, 'error');
     } finally {
       this.busy = false;

@@ -72,7 +72,10 @@ export interface GameState {
   sites: SiteInfo[];
   fleet: Fleet;
   season: Season | null;
+  goals: { claimed: string[]; rewards: Record<string, Premio> };
+  daily: { ready: boolean; day: number; reward: Premio } | null;
 }
+export type Premio = Partial<Record<'piedra' | 'sal' | 'cobre' | 'madera' | 'viveres' | 'oro' | 'guerreros' | 'barcas', number>>;
 export interface GameEvent { id: number; kind: string; data: any; at: string }
 export interface Chronicle { since: string; events: GameEvent[]; world: GameEvent[] }
 
@@ -106,6 +109,8 @@ export const api = {
   buildBoats: (n: number) => rpc<GameState>('build_boats', { p_n: n }),
   barter: (dar: string, cantidad: number, recibir: string) => rpc<GameState>('barter', { p_dar: dar, p_cantidad: cantidad, p_recibir: recibir }),
   ranking: () => rpc<Ranking>('get_ranking'),
+  claimGoal: (goal: string) => rpc<{ reward: Premio; state: GameState }>('claim_goal', { p_goal: goal }),
+  claimDaily: () => rpc<{ reward: Premio; day: number; state: GameState }>('claim_daily'),
   setNotifyEmail: (on: boolean) => rpc<GameState>('set_notify_email', { p_on: on }),
 };
 
