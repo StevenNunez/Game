@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import {
-  WORLD_W, WORLD_H, NODES, ISLANDS, INLETS, LAIRS,
+  WORLD_W, WORLD_H, NODES, ISLANDS, INLETS, LAIRS, SITES,
   coastY, terrainAt, isWalkable, isLowTide, type ResourceNode,
 } from '@pleamar/shared/world';
 import type { CoveInfo } from '../lib/api';
@@ -70,6 +70,7 @@ export class WorldScene extends Phaser.Scene {
     this.drawCoves();
     this.drawNodes();
     this.drawLairs();
+    this.drawSites();
     this.makeSky();
 
     const home = store.state!.cove;
@@ -106,7 +107,7 @@ export class WorldScene extends Phaser.Scene {
     this.applyTide(true);
     this.time.addEvent({ delay: 5000, loop: true, callback: () => this.applyTide(false) });
     this.time.addEvent({ delay: 30000, loop: true, callback: () => this.applyHour() });
-    store.on(() => { this.drawCoves(); this.updateLairs(); });
+    store.on(() => { this.drawCoves(); this.updateLairs(); this.updateSites(); });
 
     net.connect(this.player.x, this.player.y, {
       onAdd: (p) => this.addPeer(p),
@@ -341,6 +342,57 @@ export class WorldScene extends Phaser.Scene {
 
   // ---------- Guaridas y piratas en camino ----------
   private lairLabels = new Map<number, Phaser.GameObjects.Container>();
+  private siteLabels = new Map<number, Phaser.GameObjects.Container>();
+  private siteHuts = new Map<number, Phaser.GameObjects.Container>();
+
+  // ---------- Yacimientos para colonias ----------
+  private drawSites() {
+    for (const site of SITES) {
+      const c = this.add.container(site.x, site.y).setDepth(D.NODES);
+      const img = (k: string, x: number, y: number, sc = 1) => c.add(this.add.image(x, y, k).setOrigin(0.5, 0.9).setScale(0.5 * sc));
+      switch (site.recurso) {
+        case 'madera': [[-30, -6], [0, -14], [28, -4], [-12, 10], [16, 12]].forEach(([x, y], i) => img(i % 2 ? 'd-bush2' : 'd-bush', x, y, 1.6)); break;
+        case 'piedra': img('n-piedra', -16, 0, 1.3); img('n-piedra', 18, 6, 1); break;
+        case 'cobre': img('n-cobre', -14, 0, 1.3); img('n-cobre', 16, 8, 1); break;
+        case 'sal': img('d-guano', -16, 0, 1.4); img('d-guano', 16, 6, 1.1); break;
+        case 'oro': img('n-cobre', 0, 4, 1.2); break;
+      }
+      if (site.recurso === 'oro') {
+        this.add.particles(site.x, site.y - 6, 'n-spark', {
+          speed: { min: 4, max: 14 }, scale: { start: 0.5, end: 0 }, lifespan: 1400, frequency: 380, tint: 0xf2c94c,
+        }).setDepth(D.NODES + 1);
+      }
+      const hit = this.add.zone(0, 0, 110, 80).setInteractive({ useHandCursor: true });
+      hit.on('pointerdown', (ptr: Phaser.Input.Pointer) => {
+        if (ptr.downElement !== this.game.canvas) return;
+        this.clickedObject = true;
+        ui.openColonies();
+      });
+      c.add(hit);
+    }
+    this.updateSites();
+  }
+
+  private updateSites() {
+    const s = store.state;
+    if (!s || !this.labelLayer) return;
+    const nombre = (r: string) => ({ madera: 'bosque', piedra: 'cantera', cobre: 'veta de cobre', sal: 'salar', oro: 'lavadero de oro' } as Record<string, string>)[r];
+    for (const site of SITES) {
+      const info = s.sites?.find((x) => x.id === site.id);
+      const mia = s.colonies?.some((c) => c.site_id === site.id);
+      const n = info?.colonos.length ?? 0;
+      const sub = `${nombre(site.recurso)} · ${mia ? 'tu colonia' : `${n}/${site.slots} caletas`}`;
+      this.siteLabels.get(site.id)?.destroy();
+      this.siteLabels.set(site.id, this.plate(site.x, site.y - 50, site.name, sub, mia ? '#ffd27a' : '#cfe8c4', false, !!mia));
+      // una ruca por colono, y bandera si una es tuya
+      this.siteHuts.get(site.id)?.destroy();
+      const huts = this.add.container(site.x, site.y).setDepth(D.NODES + 1);
+      for (let i = 0; i < n; i++) huts.add(this.add.image(-36 + i * 24, 26, 'c-hut').setOrigin(0.5, 0.9).setScale(0.4));
+      if (mia) huts.add(this.add.image(40, 20, 'c-flag-mine').setOrigin(0.5, 0.9).setScale(0.5));
+      this.siteHuts.set(site.id, huts);
+    }
+    this.scaleLabels();
+  }
   private raidShips: Phaser.GameObjects.Image[] = [];
 
   private drawLairs() {

@@ -6,6 +6,8 @@ import {
   NOMBRE_RECURSO, produccion, capacidad, type Edificio,
   EXPEDICION, DESTINOS, expedicionMin, EXPEDICIONES_MAX, GENTE_EN_CASA, CARGA_GUERRERO, SALAR,
   COME_GENTE, COME_GUERRERO, VIVERES_ORILLA, MERCADER_ORO, MERCENARIOS_POR_ORO, type Destino,
+  eraDe, coloniasMax, barcasMax, fogonParaColonias, COLONIA_COSTO, COLONIA_MAX, coloniaMejora, coloniaRate,
+  TROCABLES, truequeTasa, PREMIOS, PREMIO_ORO, MADERA_MONTE, type Trocable,
 } from '@pleamar/shared/rules';
 import { isLowTide, tideCalendar, RECURSOS, type ResourceNode } from '@pleamar/shared/world';
 import { ICON } from './icons';
@@ -13,7 +15,9 @@ import { el, esc, root, duration, dateTime } from './dom';
 import { nav } from '../lib/nav';
 import { falta, irABuscar, proximaObra, nombreEdificio, guideHtml } from './guide';
 
-type PanelKind = 'port' | 'cove' | 'chronicle' | 'tide' | 'building' | 'world' | 'home' | 'expeditions' | 'lairs' | 'lair' | 'guide' | null;
+type PanelKind = 'port' | 'cove' | 'chronicle' | 'tide' | 'building' | 'world' | 'home' | 'expeditions' | 'lairs' | 'lair' | 'guide' | 'colonies' | 'season' | null;
+
+const coloniaRateTxt = (r: Parameters<typeof coloniaRate>[0], lvl: number) => coloniaRate(r, lvl);
 
 class UI {
   onCollect: () => void = () => {};
@@ -67,6 +71,8 @@ class UI {
       if (k === this.open) this.close();
       else if (k === 'port') this.openPort();
       else if (k === 'guide') this.openGuide();
+      else if (k === 'colonies') this.openColonies();
+      else if (k === 'season') this.openSeason();
       else if (k === 'chronicle') this.openChronicle();
       else if (k === 'tide') this.openTide();
       else if (k === 'expeditions') this.openExpeditions();
@@ -90,6 +96,7 @@ class UI {
       if (this.open === 'lairs') this.renderLairs();
       if (this.open === 'lair') this.renderLair();
       if (this.open === 'guide') this.renderGuide();
+      if (this.open === 'colonies') this.renderColonies();
     });
     nav.on(() => { this.renderHud(); if (nav.view === 'port') this.setNearNode(null); });
     setInterval(() => { this.renderHud(); this.tickCountdowns(); this.checkDue(); }, 1000);
@@ -127,14 +134,21 @@ class UI {
         <span class="cove-name">${esc(s.cove.name)}</span>
         <div class="chips">
           ${res}
+          ${chip('colonies', ICON.madera, String(r.madera), `Madera: +${MADERA_MONTE}/h del monte. Para el Fogón, las barcas y las colonias.`, r.madera >= r.cap ? 'full' : '')}
           ${chip('expeditions', ICON.viveres, String(r.viveres), vivTitle, vivCls)}
           ${chip('expeditions', ICON.gente, `${r.gente}${away ? `<small>+${away}</small>` : ''}`, `Gente en la caleta: ${r.gente} de ${r.gmax}${away ? ` · ${away} afuera` : ''}`)}
           ${chip('port', ICON.guerreros, String(s.port.guerreros), 'Guerreros')}
           ${chip('expeditions', ICON.oro, String(r.oro), 'Oro: escaso. Sirve para obras de nivel 4 o más, mercenarios y el mercader.', 'gold')}
+          ${chip('colonies', ICON.barca, `${r.barcasLibres}<small>/${s.port.barcas ?? 0}</small>`, `${eraDe(s.port.fogon ?? 1).nombre}: ${r.barcasLibres} barcas en la caleta de ${s.port.barcas ?? 0}`)}
+          ${s.season ? chip('season', ICON.trofeo, `${Math.max(0, Math.ceil((new Date(s.season.ends_at).getTime() - now) / 86400e3))}d`, `${s.season.name}: termina en ${duration(new Date(s.season.ends_at).getTime() - now)}`) : ''}
         </div>
         <button data-open="tide" class="tide ${low ? 'low' : 'high'}" title="Calendario de mareas">${low ? 'Bajamar' : 'Pleamar'}<small> · ${duration(next.at - now)}</small></button>
       </div>`;
     if (html !== this.lastHud) { this.hud.innerHTML = html; this.lastHud = html; }
+    // los avisos van justo debajo de la barra, que puede ocupar una o dos líneas
+    const abajo = window.matchMedia('(max-width: 700px), (max-height: 520px)').matches; // en el teléfono van abajo
+    const top = abajo ? '' : `${Math.round(this.hud.querySelector('.hud-row')?.getBoundingClientRect().bottom ?? 44) + 8}px`;
+    if (this.alerts.style.top !== top) this.alerts.style.top = top;
 
     // avisos y el consejo del momento
     const items: string[] = [];
@@ -149,7 +163,8 @@ class UI {
 
     const navHtml = `
       ${nav.view === 'port' ? `<button data-open="world" title="Mundo">${ICON.mundo}<span>Mundo</span></button>` : `<button data-open="home" title="Mi puerto">${ICON.puerto}<span>Mi puerto</span></button>`}
-      <button data-open="expeditions" class="${this.open === 'expeditions' ? 'on' : ''}" title="Expediciones">${ICON.expedicion}<span>Expediciones</span>${s.expeditions.length ? `<i>${s.expeditions.length}</i>` : ''}</button>
+      <button data-open="expeditions" class="${this.open === 'expeditions' ? 'on' : ''}" title="Expediciones">${ICON.expedicion}<span>Expediciones</span>${(() => { const n = s.expeditions.filter((e) => e.kind === 'recoleccion' || e.kind === 'guarida').length; return n ? `<i>${n}</i>` : ''; })()}</button>
+      <button data-open="colonies" class="${this.open === 'colonies' ? 'on' : ''}" title="Colonias">${ICON.colonia}<span>Colonias</span>${(() => { const n = s.expeditions.filter((e) => e.kind === 'colonia' || e.kind === 'transporte').length; return n ? `<i>${n}</i>` : ''; })()}</button>
       <button data-open="lairs" class="${this.open === 'lairs' || this.open === 'lair' ? 'on' : ''}" title="Guaridas">${ICON.guarida}<span>Guaridas</span>${s.pirates.length ? '<i class="red">!</i>' : ''}</button>
       <button data-open="chronicle" class="${this.open === 'chronicle' ? 'on' : ''}" title="Crónica">${ICON.cronica}<span>Crónica</span>${s.unread ? `<i>${s.unread}</i>` : ''}</button>
       <button data-open="port" class="${this.open === 'port' ? 'on' : ''}" title="Gestión">${ICON.gestion}<span>Gestión</span></button>
@@ -256,6 +271,178 @@ class UI {
     }
   }
 
+  // ---------- Colonias, barcas y feria ----------
+  private boatsN = 1;
+  private trade: { dar: Trocable | null; n: number; recibir: Trocable } = { dar: null, n: 50, recibir: 'madera' };
+
+  openColonies() { this.open = 'colonies'; this.renderColonies(); }
+
+  private renderColonies() {
+    const s = store.state!;
+    const p = s.port;
+    const r = store.resources();
+    const era = eraDe(p.fogon);
+    const libres = r.barcasLibres;
+    const carga = era.carga;
+    const maxCol = coloniasMax(p.fogon);
+    const usadas = s.colonies.length + s.expeditions.filter((e) => e.kind === 'colonia' && e.state === 'ida').length;
+    const now = store.serverNow();
+    const fetched = new Date(s.now).getTime();
+    const nombre = (k: string) => (k === 'viveres' ? 'víveres' : k);
+
+    // flota
+    const caben = barcasMax(p.fogon) - p.barcas;
+    const n = Math.max(1, Math.min(this.boatsN, Math.max(1, caben)));
+    this.boatsN = n;
+    const bc = { madera: era.costo.madera * n, cobre: era.costo.cobre * n, sal: era.costo.sal * n };
+    const canBoat = caben >= 1 && r.madera >= bc.madera && r.cobre >= bc.cobre && r.sal >= bc.sal;
+    const bcTxt = [`${bc.madera} madera`, bc.cobre ? `${bc.cobre} cobre` : '', bc.sal ? `${bc.sal} sal` : ''].filter(Boolean).join(' · ');
+
+    // mis colonias
+    const mine = s.colonies.map((c) => {
+      const site = s.sites.find((x) => x.id === c.site_id)!;
+      const stock = Math.floor(Math.max(c.stock, Math.min(c.cap, c.stock + c.rate * (now - fetched) / 3600e3)));
+      const boats = Math.min(libres, Math.max(1, Math.ceil(stock / carga)));
+      const trae = Math.min(stock, boats * carga);
+      const next = c.level + 1;
+      const m = next <= COLONIA_MAX ? coloniaMejora(next) : null;
+      const canUp = !!m && r.madera >= m.madera && r.piedra >= m.piedra && r.cobre >= m.cobre && r.oro >= m.oro;
+      return `<div class="exp-card">
+        <div class="exp-head">${ICON[site.recurso]}<div><b>${esc(site.name)}</b><small>Nivel ${c.level} · ${site.island ? 'isla' : 'tierra adentro'} · +${c.rate} ${nombre(site.recurso)}/h · ${duration(site.sail_secs * 1000)} de viaje</small></div></div>
+        <div class="bar"><i style="width:${Math.min(100, (stock / c.cap) * 100).toFixed(1)}%"></i></div>
+        <small class="muted">${stock} de ${c.cap} listos para traer</small>
+        <div class="exp-actions">
+          <button class="send" data-ship="${c.id}" data-boats="${boats}" ${stock >= 1 && libres ? '' : 'disabled'}>${libres ? `Traer ${trae} con ${boats} ${boats === 1 ? era.barca : era.barcas}` : 'No hay barcas en la caleta'}</button>
+        </div>
+        ${m ? `<div class="row"><small>Nivel ${next}: ${m.madera} madera · ${m.piedra} piedra · ${m.cobre} cobre${m.oro ? ` · ${m.oro} oro` : ''} → +${coloniaRateTxt(site.recurso, next)}/h</small>
+          <button class="ghost" data-upcol="${c.id}" ${canUp ? '' : 'disabled'}>Mejorar</button></div>` : '<small class="muted">Nivel máximo.</small>'}
+      </div>`;
+    }).join('');
+
+    // viajes en curso
+    const viajes = s.expeditions.filter((e) => e.kind === 'colonia' || e.kind === 'transporte').map((e) => {
+      const site = s.sites.find((x) => x.id === e.site_id);
+      const lugar = esc(site?.name ?? 'el yacimiento');
+      if (e.kind === 'colonia' && e.state === 'ida') return `<li>${e.people} colonos navegan a ${lugar} · llegan en <span data-until="${new Date(e.arrives_at).getTime()}"></span>${this.progress(e.departs_at, e.arrives_at)}</li>`;
+      if (e.kind === 'colonia') return `<li>La ${era.barca} vuelve de ${lugar} · en <span data-until="${new Date(e.returns_at).getTime()}"></span>${this.progress(e.arrives_at, e.returns_at)}</li>`;
+      return `<li>${e.boats === 1 ? `Una ${era.barca} trae` : `${e.boats} ${era.barcas} traen`} ${lootText(e.loot) || 'carga'} de ${lugar} · llegan en <span data-until="${new Date(e.returns_at).getTime()}"></span>${this.progress(e.departs_at, e.returns_at)}</li>`;
+    }).join('');
+
+    // yacimientos
+    const k = COLONIA_COSTO;
+    const faltaFundar = [
+      r.madera < k.madera ? `${k.madera - r.madera} madera` : '', r.piedra < k.piedra ? `${k.piedra - r.piedra} piedra` : '',
+      r.sal < k.sal ? `${k.sal - r.sal} sal` : '', r.viveres < k.viveres ? `${k.viveres - r.viveres} víveres` : '',
+      r.gente - GENTE_EN_CASA < k.colonos ? `${k.colonos - (r.gente - GENTE_EN_CASA)} personas` : '', libres < 1 ? 'una barca libre' : '',
+    ].filter(Boolean);
+    const sites = s.sites.map((site) => {
+      const yo = s.colonies.some((c) => c.site_id === site.id) || s.expeditions.some((e) => e.kind === 'colonia' && e.state === 'ida' && e.site_id === site.id);
+      const lleno = site.colonos.length >= site.slots;
+      const btn = yo ? '<small class="gold">Tu colonia</small>'
+        : lleno ? '<small class="muted">Sin sitio</small>'
+        : usadas >= maxCol ? `<button class="ghost" data-open="building" data-b="fogon">Fogón ${fogonParaColonias(usadas + 1)}</button>`
+        : `<button data-found="${site.id}" ${faltaFundar.length ? 'disabled' : ''}>Fundar</button>`;
+      return `<div class="row site-row"><div><b>${ICON[site.recurso]} ${esc(site.name)}</b>
+        <small>${nombre(site.recurso)} · ${site.island ? 'isla' : 'tierra adentro'} · ${duration(site.sail_secs * 1000)} de viaje · ${site.colonos.length}/${site.slots} caletas${site.colonos.length ? `: ${site.colonos.map(esc).join(', ')}` : ''}</small></div>${btn}</div>`;
+    }).join('');
+
+    // feria
+    const principal = s.cove.recurso;
+    const dar = this.trade.dar ?? principal;
+    const recibir = this.trade.recibir === dar ? (dar === 'madera' ? 'piedra' : 'madera') : this.trade.recibir;
+    const tasa = truequeTasa(dar, principal);
+    const opts = (sel: Trocable) => TROCABLES.map((t) => `<option value="${t}" ${t === sel ? 'selected' : ''}>${nombre(t)} (${r[t]})</option>`).join('');
+
+    this.show('colonies', `
+      <h2>Colonias y barcas</h2>
+      <p class="muted">Tu caleta tiene su veta, pero no tiene de todo. Funda colonias en otros lugares, cada uno con la suya, y trae la carga en barcas.</p>
+      <div class="stats">
+        <span>${ICON.barca}<b>${libres}</b> ${era.barcas} en la caleta <small>de ${p.barcas} · caben ${barcasMax(p.fogon)} · cada una carga ${carga}</small></span>
+        <span>${ICON.colonia}<b>${s.colonies.length}</b> colonia${s.colonies.length === 1 ? '' : 's'} <small>de ${maxCol} que permite el Fogón ${p.fogon}</small></span>
+      </div>
+      <p class="banner">${ICON.fogon} <b>${era.nombre}</b>. ${maxCol === 0 ? `Con el Fogón en nivel ${fogonParaColonias(1)} podrás fundar tu primera colonia.` : usadas >= maxCol && maxCol < 3 ? `Para otra colonia sube el Fogón a nivel ${fogonParaColonias(maxCol + 1)}.` : ''}</p>
+      ${mine ? `<h3>Tus colonias</h3><div class="exp-grid">${mine}</div>` : ''}
+      ${viajes ? `<h3>En el mar</h3><ul class="works">${viajes}</ul>` : ''}
+      <h3>Hacer ${era.barcas}</h3>
+      <div class="row"><div><small>Cada ${era.barca} cuesta ${[`${era.costo.madera} madera`, era.costo.cobre ? `${era.costo.cobre} cobre` : '', era.costo.sal ? `${era.costo.sal} sal` : ''].filter(Boolean).join(', ')}. Sirve para fundar colonias y traer su carga.</small></div>
+        <span><span class="stepper"><button data-bstep="-1" ${n <= 1 ? 'disabled' : ''}>−</button><output>${n}</output><button data-bstep="1" ${n >= caben ? 'disabled' : ''}>+</button></span>
+        <button id="boats" ${canBoat ? '' : 'disabled'}>${caben < 1 ? 'No caben más' : `Hacer (${bcTxt})`}</button></span></div>
+      <h3>Yacimientos</h3>
+      <p class="muted small">Fundar cuesta ${k.madera} madera, ${k.piedra} piedra, ${k.sal} sal, ${k.viveres} víveres y ${k.colonos} colonos, que viajan en una barca (la barca vuelve).
+        ${faltaFundar.length && usadas < maxCol ? `<br><span class="need">Te falta: ${faltaFundar.join(', ')}.</span>` : ''}</p>
+      ${sites}
+      <h3>Feria: trueque</h3>
+      <p class="muted">Cambia lo que te sobra por lo que te falta. Lo que produce tu caleta (${principal}) se paga mejor: <b>10 dan 8</b>. Lo demás: 10 dan 5.</p>
+      <div class="barter">
+        <label>Doy <input type="number" id="t-n" min="10" step="10" value="${this.trade.n}"></label>
+        <select id="t-dar">${opts(dar)}</select>
+        <label>por</label>
+        <select id="t-rec">${opts(recibir)}</select>
+        <output id="t-out">→ recibes ${Math.floor(this.trade.n * tasa)}</output>
+        <button id="t-go">Cambiar</button>
+      </div>`);
+
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-ship]').forEach((b) => {
+      b.onclick = () => {
+        localStorage.setItem('thelive.carga', '1');
+        this.act(() => api.shipCargo(Number(b.dataset.ship), Number(b.dataset.boats)), 'Las barcas zarparon a buscar la carga.');
+      };
+    });
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-upcol]').forEach((b) => {
+      b.onclick = () => this.act(() => api.upgradeColony(Number(b.dataset.upcol)), 'La colonia creció.');
+    });
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-found]').forEach((b) => {
+      b.onclick = () => this.act(() => api.foundColony(Number(b.dataset.found)), 'Los colonos zarparon.');
+    });
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-bstep]').forEach((b) => {
+      b.onclick = () => { this.boatsN += Number(b.dataset.bstep); this.renderColonies(); };
+    });
+    (this.panel.querySelector('#boats') as HTMLButtonElement).onclick = () =>
+      this.act(() => api.buildBoats(this.boatsN), `Los carpinteros terminaron ${this.boatsN === 1 ? `una ${era.barca}` : `${this.boatsN} ${era.barcas}`}.`);
+    const q = <T extends HTMLElement>(id: string) => this.panel.querySelector(id) as T;
+    const upd = () => {
+      this.trade.n = Math.max(10, Math.floor(Number(q<HTMLInputElement>('#t-n').value) / 10) * 10 || 10);
+      this.trade.dar = q<HTMLSelectElement>('#t-dar').value as Trocable;
+      this.trade.recibir = q<HTMLSelectElement>('#t-rec').value as Trocable;
+      q<HTMLOutputElement>('#t-out').textContent = this.trade.dar === this.trade.recibir ? 'elige otra cosa'
+        : `→ recibes ${Math.floor(this.trade.n * truequeTasa(this.trade.dar, principal))}`;
+    };
+    q<HTMLInputElement>('#t-n').oninput = upd;
+    q<HTMLSelectElement>('#t-dar').onchange = upd;
+    q<HTMLSelectElement>('#t-rec').onchange = upd;
+    q<HTMLButtonElement>('#t-go').onclick = () => {
+      upd();
+      const t = this.trade;
+      const recibe = Math.floor(t.n * truequeTasa(t.dar!, principal));
+      this.act(() => api.barter(t.dar!, t.n, t.recibir), `Cambiaste ${t.n} de ${nombre(t.dar!)} por ${recibe} de ${nombre(t.recibir)}.`);
+    };
+  }
+
+  // ---------- Temporada ----------
+  async openSeason() {
+    this.show('season', `<h2>${ICON.trofeo} Temporada</h2><p class="muted">Cargando el ranking…</p>`);
+    try {
+      const k = await api.ranking();
+      if (this.open !== 'season') return;
+      const ends = new Date(k.season.ends_at).getTime();
+      const rows = k.top.map((x) => `<tr class="${x.me ? 'me' : ''}"><td>${x.place}°</td><td><b>${esc(x.name)}</b><small>${esc(x.cove)}</small></td><td>${x.score}</td></tr>`).join('');
+      const winners = k.winners.length
+        ? `<ul>${k.winners.map((w) => `<li><b>${esc(w.season)}</b> · ${w.place}° ${esc(w.name)} de ${esc(w.cove)} — <span class="gold">${esc(w.prize)}</span></li>`).join('')}</ul>`
+        : '<p class="muted">Todavía no termina ninguna temporada: los primeros campeones serán de esta.</p>';
+      this.show('season', `
+        <h2>${ICON.trofeo} ${esc(k.season.name)}</h2>
+        <p>Termina el <b>${new Date(ends).toLocaleString('es', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</b> · quedan <b><span data-until="${ends}"></span></b>.</p>
+        <p class="muted">Cada temporada dura 4 meses: hay tres al año. Al terminar, las tres caletas con más puntaje se llevan un título y oro para empezar la siguiente, y la costa vuelve a empezar desde cero.</p>
+        <div class="podium">${PREMIOS.map((pr, i) => `<div><b>${i + 1}°</b><span>${pr}</span><small>+${PREMIO_ORO[i]} oro en la próxima</small></div>`).join('')}</div>
+        <h3>Ranking</h3>
+        <table class="ranking"><thead><tr><th>#</th><th>Caleta</th><th>Puntaje</th></tr></thead><tbody>${rows}</tbody></table>
+        <p class="muted small">El puntaje suma los niveles de tus edificios y del Fogón, 2 por cada nivel de tus colonias y 1 por cada 10 guerreros.</p>
+        <h3>Campeones</h3>${winners}`);
+    } catch (e) {
+      this.show('season', `<h2>Temporada</h2><p class="bad">${esc((e as Error).message)}</p>`);
+    }
+  }
+
   // ---------- Guía ----------
   openGuide() { this.open = 'guide'; this.renderGuide(); }
   private renderGuide() { this.show('guide', guideHtml(store.state!, store.resources())); }
@@ -278,14 +465,15 @@ class UI {
       const name = b === 'explotacion' ? `${info.nombre} (${s.cove.recurso})` : info.nombre;
       if (next > MAX_LEVEL) return `<div class="row"><div><b>${name}</b> nivel ${lvl}<small>${info.desc}</small></div><span>máximo</span></div>`;
       const c = buildCost(b, next);
-      const can = r.piedra >= c.piedra && r.sal >= c.sal && r.cobre >= c.cobre && r.oro >= c.oro;
-      const f = can ? null : falta(s, r, c);
+      const tope = b !== 'fogon' && next > p.fogon;
+      const can = !tope && r.piedra >= c.piedra && r.sal >= c.sal && r.cobre >= c.cobre && r.oro >= c.oro && r.madera >= c.madera;
+      const f = can || tope ? null : falta(s, r, c);
       return `<div class="row">
         <div><b>${name}</b> nivel ${lvl}${b === 'muralla' && p.muralla_danada ? ' <em class="bad">dañada</em>' : ''}
           <small>${info.desc}</small>
-          <small class="cost">Nivel ${next}: ${c.piedra} piedra · ${c.sal} sal · ${c.cobre} cobre${c.oro ? ` · <span class="${r.oro >= c.oro ? 'gold' : 'bad'}">${c.oro} oro</span>` : ''} · ${duration(c.secs * 1000)}</small>
-          ${f ? `<small class="need">Faltan ${f.lista}${f.noCabe ? ' · no cabe en el almacén' : ''}</small>` : ''}</div>
-        ${can ? `<button data-build="${b}">Construir</button>` : f ? `<button class="ghost" ${irABuscar(f)}>${f.noCabe ? 'Almacén' : 'Ir a buscar'}</button>` : `<button disabled>Construir</button>`}
+          <small class="cost">Nivel ${next}: ${c.piedra} piedra · ${c.sal} sal · ${c.cobre} cobre${c.madera ? ` · ${c.madera} madera` : ''}${c.oro ? ` · <span class="${r.oro >= c.oro ? 'gold' : 'bad'}">${c.oro} oro</span>` : ''} · ${duration(c.secs * 1000)}</small>
+          ${tope ? `<small class="need">Primero sube el Fogón a nivel ${next}</small>` : f ? `<small class="need">Faltan ${f.lista}${f.noCabe ? ' · no cabe en el almacén' : ''}</small>` : ''}</div>
+        ${can ? `<button data-build="${b}">Construir</button>` : tope ? `<button class="ghost" data-open="building" data-b="fogon">Fogón</button>` : f ? `<button class="ghost" ${irABuscar(f)}>${f.noCabe ? 'Almacén' : 'Ir a buscar'}</button>` : `<button disabled>Construir</button>`}
       </div>`;
     }).join('');
 
@@ -359,6 +547,7 @@ class UI {
       case 'explotacion': return `Produce ${produccion(s.cove.recurso, s.cove.recurso, lvl)} de ${s.cove.recurso} por hora`;
       case 'almacen': return `Guarda ${capacidad(lvl)} de cada recurso; ${bodega(lvl)} a salvo en la bodega`;
       case 'muralla': return `+${15 * lvl}% de defensa`;
+      case 'fogon': return `${eraDe(lvl).nombre} · hasta ${coloniasMax(lvl)} colonia${coloniasMax(lvl) === 1 ? '' : 's'} · ${barcasMax(lvl)} barcas · los edificios llegan al nivel ${lvl}`;
       case 'campamento': return `Un guerrero se entrena en ${Math.round(GUERRERO_SEGS / lvl / 60 * 10) / 10} min`;
     }
   }
@@ -388,15 +577,18 @@ class UI {
     let build = '<p class="muted">Nivel máximo alcanzado.</p>';
     if (next <= MAX_LEVEL) {
       const c = buildCost(kind, next);
-      const cost = (['piedra', 'sal', 'cobre', 'oro'] as const).filter((k) => c[k] > 0)
+      const cost = (['piedra', 'sal', 'cobre', 'madera', 'oro'] as const).filter((k) => c[k] > 0)
         .map((k) => `<span class="${r[k] >= c[k] ? (k === 'oro' ? 'gold' : '') : 'bad'}">${c[k]} ${k}</span>`).join(' · ');
-      const can = r.piedra >= c.piedra && r.sal >= c.sal && r.cobre >= c.cobre && r.oro >= c.oro && !queueFull;
-      const f = falta(s, r, c);
+      const tope = kind !== 'fogon' && next > p.fogon;
+      const can = !tope && r.piedra >= c.piedra && r.sal >= c.sal && r.cobre >= c.cobre && r.oro >= c.oro && r.madera >= c.madera && !queueFull;
+      const f = tope ? null : falta(s, r, c);
       build = `
         <h3>${lvl + mine.length === 0 ? 'Construir' : `Mejorar a nivel ${next}`}</h3>
         <p>${this.effect(kind, next)}</p>
         <p class="cost-line">Costo: ${cost}<br><span class="muted">Tiempo: ${duration(c.secs * 1000)}${mine.length ? ' (después de lo que ya está en cola)' : ''}</span></p>
-        ${f ? `<div class="need-box"><p>Te faltan <b>${f.lista}</b>. ${f.consejo}</p>
+        ${tope ? `<div class="need-box"><p>Ningún edificio puede pasar al Fogón, que está en nivel ${p.fogon}. Súbelo primero.</p>
+          <button class="primary-wide" data-open="building" data-b="fogon">Ir a la Casa del Fogón</button></div>` : ''}
+        ${tope ? '' : f ? `<div class="need-box"><p>Te faltan <b>${f.lista}</b>. ${f.consejo}</p>
           <button class="primary-wide" ${irABuscar(f)}>${f.noCabe ? 'Ver el almacén' : f.dest ? 'Ir a buscarlo' : 'Ver guaridas'}</button></div>`
         : `<button id="b-build" class="primary-wide" ${can ? '' : 'disabled'}>${lvl + mine.length === 0 ? 'Construir' : 'Mejorar'}</button>`}
         ${queueFull ? '<p class="muted">La cola de obras está llena (3 como máximo).</p>' : ''}`;
@@ -411,6 +603,17 @@ class UI {
         <div class="row"><span><input type="number" id="b-train-n" min="1" max="50" value="${Math.max(1, Math.min(10, maxTrain))}"> guerreros</span>
         <button id="b-train" ${maxTrain ? '' : 'disabled'}>Entrenar</button></div>
         ${this.mercHtml()}`;
+    }
+    if (kind === 'fogon') {
+      const era = eraDe(lvl);
+      extra = `<h3>Lo que da el Fogón</h3>
+        <ul>
+          <li><b>${era.nombre}</b>: cada ${era.barca} carga ${era.carga}. ${lvl < 7 ? `Con el Fogón en ${lvl < 4 ? 4 : 7} llega la ${eraDe(lvl < 4 ? 4 : 7).nombre.toLowerCase()} (${eraDe(lvl < 4 ? 4 : 7).carga} por barca).` : 'Es la última era.'}</li>
+          <li>Colonias: <b>${coloniasMax(lvl)}</b>${coloniasMax(lvl) < 3 ? ` · la siguiente con el Fogón en ${fogonParaColonias(coloniasMax(lvl) + 1)}` : ''}.</li>
+          <li>Barcas: caben <b>${barcasMax(lvl)}</b> en la caleta.</li>
+          <li>Los demás edificios llegan hasta el nivel <b>${lvl}</b>.</li>
+        </ul>
+        <button class="secondary" data-open="colonies">Ver colonias, barcas y feria</button>`;
     }
     if (kind === 'muralla' && p.muralla_danada) {
       extra = `<p class="bad">La muralla está dañada: defiende la mitad.</p><button id="b-repair">Reparar ahora (${40 * p.muralla} piedra)</button>`;
@@ -486,7 +689,7 @@ class UI {
 
   private outList(only?: 'guarida') {
     const s = store.state!;
-    return s.expeditions.filter((e) => !only || e.kind === only).map((e) => {
+    return s.expeditions.filter((e) => (only ? e.kind === only : e.kind === 'recoleccion' || e.kind === 'guarida')).map((e) => {
       if (e.kind === 'recoleccion') {
         const x = EXPEDICION[e.destino!];
         return `<li><b>${e.people}</b> fueron a ${x.verbo} · vuelven en <span data-until="${new Date(e.returns_at).getTime()}"></span>
@@ -704,6 +907,8 @@ class UI {
           if (d.action === 'vengarse' && d.cove) this.openCove(d.cove);
           else if (d.action === 'expediciones') this.openExpeditions();
           else if (d.action === 'guaridas') this.openLairs();
+          else if (d.action === 'colonias') this.openColonies();
+          else if (d.action === 'temporada') this.openSeason();
           else if (d.action === 'puerto') { this.close(); nav.showPort(); }
           else this.openPort();
         };

@@ -21,7 +21,7 @@ function startOfDay(d: Date) { return new Date(d.getFullYear(), d.getMonth(), d.
 
 export function lootText(loot: Record<string, number> | null | undefined): string {
   if (!loot) return '';
-  const parts = (['oro', 'piedra', 'sal', 'cobre', 'viveres'] as const)
+  const parts = (['oro', 'madera', 'piedra', 'sal', 'cobre', 'viveres'] as const)
     .filter((r) => Number(loot[r]) > 0)
     .map((r) => `${Math.floor(Number(loot[r]))} de ${r === 'viveres' ? 'víveres' : r}`);
   if (parts.length === 0) return '';
@@ -29,7 +29,7 @@ export function lootText(loot: Record<string, number> | null | undefined): strin
   return parts.slice(0, -1).join(', ') + ' y ' + parts[parts.length - 1];
 }
 
-export interface Decision { label: string; action: 'vengarse' | 'puerto' | 'ordenes' | 'expediciones' | 'guaridas'; cove?: number }
+export interface Decision { label: string; action: 'vengarse' | 'puerto' | 'ordenes' | 'expediciones' | 'guaridas' | 'colonias' | 'temporada'; cove?: number }
 
 export function narrate(e: GameEvent): { text: string; decisions?: Decision[] } {
   const d = e.data ?? {};
@@ -116,7 +116,7 @@ export function narrate(e: GameEvent): { text: string; decisions?: Decision[] } 
     case 'expedicion': {
       const q = `${Math.floor(d.amount)} de ${d.destino === 'viveres' ? 'víveres' : d.destino}`;
       if (d.destino === 'oro' && !d.amount) return { text: `${w} volvieron ${d.people} de los tuyos de las quebradas. Esta vez el agua no dejó ni una pepita.` };
-      const que = ({ oro: 'de lavar oro en las quebradas', viveres: 'de pescar y mariscar', sal: 'de las salinas', piedra: 'de la cantera del cerro', cobre: 'de las vetas de cobre' } as Record<string, string>)[d.destino] ?? '';
+      const que = ({ oro: 'de lavar oro en las quebradas', madera: 'de talar en el monte', viveres: 'de pescar y mariscar', sal: 'de las salinas', piedra: 'de la cantera del cerro', cobre: 'de las vetas de cobre' } as Record<string, string>)[d.destino] ?? '';
       return {
         text: d.robado
           ? `${w} volvieron ${d.people} de los tuyos ${que}. En el camino los asaltaron unos forajidos: solo salvaron ${q}.`
@@ -148,9 +148,23 @@ export function narrate(e: GameEvent): { text: string; decisions?: Decision[] } 
         decisions: dec,
       };
     }
+    case 'colonia':
+      return d.resultado === 'fundada'
+        ? { text: `${w} tus colonos desembarcaron en ${d.sitio} y levantaron las primeras rucas. Desde hoy juntan ${d.recurso} para la caleta.`, decisions: [{ label: 'Ver colonias', action: 'colonias' }] }
+        : { text: `${w} tus colonos llegaron a ${d.sitio}, pero ya no quedaba sitio: otras caletas ocuparon el lugar. Vuelven a casa.`, decisions: [{ label: 'Buscar otro lugar', action: 'colonias' }] };
+    case 'carga': {
+      const loot = lootText(d.loot);
+      return { text: `${w} atracaron ${d.boats} barca${d.boats === 1 ? '' : 's'} desde ${d.sitio}${loot ? `, cargadas con ${loot}` : ''}.` };
+    }
+    case 'temporada': {
+      const ws = (d.winners ?? []) as { place: number; name: string; cove: string; prize: string }[];
+      const lista = ws.map((x) => `${x.place}° ${x.name} de ${x.cove} (${x.prize})`).join(', ');
+      const yo = d.place ? ` Tu caleta quedó en el lugar ${d.place}°: ¡felicidades!` : '';
+      return { text: `${w} terminó la ${d.season}. ${lista ? `Los mejores: ${lista}.` : ''}${yo} El mar se llevó todo y la costa vuelve a empezar.`, decisions: [{ label: 'Ver ranking', action: 'temporada' }] };
+    }
     default:
       return { text: `${w}: ${e.kind}` };
   }
 }
 
-function articulo(b: string) { return b === 'muralla' || b === 'explotacion' ? 'la' : 'el'; }
+function articulo(b: string) { return b === 'muralla' || b === 'explotacion' || b === 'fogon' ? 'la' : 'el'; }

@@ -18,9 +18,11 @@ export interface Port {
   muralla_danada: boolean;
   orden_umbral: number; orden_vender: boolean; orden_reconstruir: boolean;
   viveres: number; gente: number; hambre: boolean; oro: number;
+  madera: number; fogon: number; barcas: number;
 }
 export interface Expedition {
-  id: number; kind: 'recoleccion' | 'guarida'; destino: Destino | null; lair_id: number | null;
+  id: number; kind: 'recoleccion' | 'guarida' | 'colonia' | 'transporte'; destino: Destino | null; lair_id: number | null;
+  site_id?: number | null; boats?: number;
   people: number; troops: number; survivors: number | null; state: 'ida' | 'vuelta' | 'fin';
   loot: Record<string, number> | null; departs_at: string; arrives_at: string; returns_at: string;
 }
@@ -28,6 +30,18 @@ export interface PirateRaid { lair_id: number; name: string; tipo: 'piratas' | '
 export interface LairInfo {
   id: number; name: string; kind: 'piratas' | 'forajidos'; x: number; y: number; zone: number; tidal: boolean;
   max: number; strength: number;
+}
+export interface Colony { id: number; site_id: number; level: number; stock: number; rate: number; cap: number; founded_at: string }
+export interface SiteInfo {
+  id: number; name: string; x: number; y: number; zone: number; island: boolean;
+  recurso: 'piedra' | 'sal' | 'cobre' | 'madera' | 'oro'; slots: number; colonos: string[]; sail_secs: number;
+}
+export interface Fleet { out: number; max: number; carga: number; era: number; colonias_max: number }
+export interface Season { id: number; name: string; ends_at: string; starts_at?: string }
+export interface Ranking {
+  season: Season;
+  top: { place: number; name: string; cove: string; score: number; me: boolean }[];
+  winners: { season: string; place: number; name: string; cove: string; score: number; prize: string }[];
 }
 export interface QueueItem {
   id: number; kind: 'edificio' | 'guerreros'; building: Edificio | null;
@@ -54,6 +68,10 @@ export interface GameState {
   expeditions: Expedition[];
   pirates: PirateRaid[];
   lairs: LairInfo[];
+  colonies: Colony[];
+  sites: SiteInfo[];
+  fleet: Fleet;
+  season: Season | null;
 }
 export interface GameEvent { id: number; kind: string; data: any; at: string }
 export interface Chronicle { since: string; events: GameEvent[]; world: GameEvent[] }
@@ -82,6 +100,12 @@ export const api = {
   hireMercenaries: (oro: number) => rpc<GameState>('hire_mercenaries', { p_oro: oro }),
   tradeGold: (oro: number, recurso: string) => rpc<GameState>('trade_gold', { p_oro: oro, p_recurso: recurso }),
   saltFish: (sal: number) => rpc<GameState>('salt_fish', { p_sal: sal }),
+  foundColony: (site: number) => rpc<GameState>('found_colony', { p_site: site }),
+  upgradeColony: (id: number) => rpc<GameState>('upgrade_colony', { p_colony: id }),
+  shipCargo: (id: number, boats: number) => rpc<GameState>('ship_cargo', { p_colony: id, p_boats: boats }),
+  buildBoats: (n: number) => rpc<GameState>('build_boats', { p_n: n }),
+  barter: (dar: string, cantidad: number, recibir: string) => rpc<GameState>('barter', { p_dar: dar, p_cantidad: cantidad, p_recibir: recibir }),
+  ranking: () => rpc<Ranking>('get_ranking'),
   setNotifyEmail: (on: boolean) => rpc<GameState>('set_notify_email', { p_on: on }),
 };
 

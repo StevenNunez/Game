@@ -20,6 +20,12 @@ class Store {
     state.lairs ??= [];
     if (state.port && state.port.viveres == null) Object.assign(state.port, { viveres: 200, gente: 12, hambre: false });
     if (state.port && state.port.oro == null) state.port.oro = 0;
+    // por si falta la migración 0007 (fogón, colonias, temporadas)
+    if (state.port && state.port.fogon == null) Object.assign(state.port, { fogon: 10, madera: 0, barcas: 0 });
+    state.colonies ??= [];
+    state.sites ??= [];
+    state.fleet ??= { out: 0, max: 0, carga: 0, era: 1, colonias_max: 0 };
+    state.season ??= null;
     this.state = state;
     if (state.now) this.clockSkew = new Date(state.now).getTime() - Date.now();
     this.emit();
@@ -43,12 +49,14 @@ class Store {
     const n = (v: unknown) => Number(v);
     const r = avanzar({
       piedra: n(p.piedra), sal: n(p.sal), cobre: n(p.cobre), viveres: n(p.viveres), gente: n(p.gente),
-      guerreros: p.guerreros, explotacion: p.explotacion, almacen: p.almacen,
+      guerreros: p.guerreros, explotacion: p.explotacion, almacen: p.almacen, madera: n(p.madera ?? 0),
     }, s.cove.recurso, h);
     const net = viveresNeto(r.gente, p.guerreros);
     return {
       piedra: Math.floor(r.piedra), sal: Math.floor(r.sal), cobre: Math.floor(r.cobre),
       oro: Math.floor(Number(p.oro ?? 0)),
+      madera: Math.floor(r.madera),
+      barcasLibres: Math.max(0, (p.barcas ?? 0) - (s.fleet?.out ?? 0)),
       viveres: Math.floor(r.viveres), gente: Math.floor(r.gente), gmax: gentemax(p.explotacion),
       cap: r.cap, net, hambre: r.viveres <= 0,
       /** horas hasta quedarse sin víveres (Infinity si sobran) */

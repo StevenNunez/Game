@@ -161,3 +161,18 @@ export const LAIRS: Lair[] = [
   { id: 3, name: 'Refugio del Cerro Quemado', kind: 'forajidos', x: 2200, y: 280, zone: zoneOf(2200), tidal: false, max: 40 },
   { id: 4, name: 'Fondeadero Negro', kind: 'piratas', x: 3330, y: 1475, zone: zoneOf(3330), tidal: true, max: 60 },
 ];
+
+// ---------- Yacimientos para colonias ----------
+// Deben coincidir con la tabla public.colony_sites (migración 0007).
+export interface Site { id: number; name: string; x: number; y: number; zone: number; island: boolean; recurso: 'piedra' | 'sal' | 'cobre' | 'madera' | 'oro'; slots: number }
+export const SITES: Site[] = [
+  { id: 1, name: 'Monte de los Coigües', x: 700, y: 430, zone: 0, island: false, recurso: 'madera', slots: 4 },
+  { id: 2, name: 'Bosque del Mascarón', x: 590, y: 1615, zone: 0, island: true, recurso: 'madera', slots: 3 },
+  { id: 3, name: 'Quebrada del Cobre Viejo', x: 1800, y: 420, zone: 1, island: false, recurso: 'cobre', slots: 4 },
+  { id: 4, name: 'Cantera de los Huesos', x: 1930, y: 1700, zone: 1, island: true, recurso: 'piedra', slots: 4 },
+  { id: 5, name: 'Bosque de los Huesos', x: 2060, y: 1590, zone: 1, island: true, recurso: 'madera', slots: 4 },
+  { id: 6, name: 'Alerzal del Norte', x: 2480, y: 400, zone: 1, island: false, recurso: 'madera', slots: 4 },
+  { id: 7, name: 'Lavadero del Diablo', x: 3010, y: 380, zone: 2, island: false, recurso: 'oro', slots: 2 },
+  { id: 8, name: 'Guaneras', x: 3290, y: 1600, zone: 2, island: true, recurso: 'sal', slots: 4 },
+  { id: 9, name: 'Salar Alto', x: 3620, y: 430, zone: 2, island: false, recurso: 'sal', slots: 4 },
+];

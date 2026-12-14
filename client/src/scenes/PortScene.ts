@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { isLowTide } from '@pleamar/shared/world';
-import { EDIFICIO_INFO, type Edificio } from '@pleamar/shared/rules';
+import { EDIFICIO_INFO, eraDe, type Edificio } from '@pleamar/shared/rules';
 import { store } from '../lib/store';
 import { ui } from '../ui/panels';
 import type { QueueItem } from '../lib/api';
@@ -220,6 +220,7 @@ export class PortScene extends Phaser.Scene {
       : r === 'sal' ? { kind: 'explotacion', x: 430, y: 712, w: 460, h: 80 }
       : { kind: 'explotacion', x: 1010, y: 470, w: 200, h: 140 };
     return [
+      { kind: 'fogon', x: 715, y: 470, w: 130, h: 130 },
       { kind: 'campamento', x: 290, y: 330, w: 280, h: 130 },
       { kind: 'almacen', x: 560, y: 470, w: 240, h: 180 },
       { kind: 'muralla', x: 735, y: 600, w: 860, h: 76 },
@@ -240,21 +241,23 @@ export class PortScene extends Phaser.Scene {
     this.plots = this.computePlots();
     const now = store.serverNow();
     const res = store.resources();
-    const total = p.explotacion + p.almacen + p.muralla + p.campamento;
+    const total = p.explotacion + p.almacen + p.muralla + p.campamento + (p.fogon ?? 1);
 
     const deco = this.add.graphics();
     this.builds.add(deco);
     // chozas: más casas a medida que crece el puerto
-    const hutSpots = [[200, 470], [310, 470], [800, 470], [890, 470], [100, 470], [960, 470]].filter(([hx]) => !(s.cove.recurso === 'cobre' && hx > 900));
+    const hutSpots = [[200, 470], [310, 470], [890, 470], [100, 470], [960, 470], [30, 470]].filter(([hx]) => !(s.cove.recurso === 'cobre' && hx > 900));
     hutSpots.slice(0, Math.min(hutSpots.length, 2 + Math.floor(total / 2))).forEach(([x, y], i) => drawHut(deco, x, y, 0.8 + (i % 3) * 0.1));
     // fogón central
     this.fires.push({ x: 715, y: 468, s: 1.2 });
     stoneRing(deco, 715, 470, 1.2);
     // vigía al final de la terraza del frente
     drawLookout(deco, 1230, 600);
-    // balsas en la orilla, flotan con la marea
+    // barcas en la orilla (las que están en casa), flotan con la marea
     const boats = this.add.graphics();
-    drawRaft(boats, 1330, 0); drawRaft(boats, 1450, 0);
+    const era = eraDe(p.fogon ?? 1).n;
+    const enCasa = Math.max(0, Math.min(4, (p.barcas ?? 2) - (s.fleet?.out ?? 0)));
+    for (let i = 0; i < enCasa; i++) drawRaft(boats, 1330 + i * 115, 0, era);
     boats.y = this.tideY - 8;
     this.tweens.add({ targets: boats, y: boats.y + 4, duration: 1800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     this.builds.add(boats);
@@ -273,6 +276,7 @@ export class PortScene extends Phaser.Scene {
         case 'campamento': this.fires.push({ x: plot.x, y: plot.y - 2, s: 1 }); drawCampamento(g, plot, lvl, p.guerreros); break;
         case 'muralla': drawMuralla(g, plot, lvl, p.muralla_danada); break;
         case 'explotacion': drawExplotacion(g, plot, lvl, s.cove.recurso); break;
+        case 'fogon': drawFogon(g, plot, lvl); break;
       }
 
       if (building) {
@@ -568,7 +572,17 @@ function drawLookout(g: Phaser.GameObjects.Graphics, x: number, y: number) {
   g.fillStyle(C.thatch); g.fillTriangle(x - 26, y - 118, x, y - 146, x + 26, y - 118);
 }
 
-function drawRaft(g: Phaser.GameObjects.Graphics, x: number, y: number) {
+function drawRaft(g: Phaser.GameObjects.Graphics, x: number, y: number, era = 1) {
+  if (era >= 2) {
+    // chalupa o lancha: casco curvo y vela más grande
+    const L = era === 3 ? 46 : 38;
+    g.fillStyle(C.woodDark); g.fillTriangle(x - L, y - 10, x + L, y - 10, x + L - 10, y + 4); g.fillTriangle(x - L, y - 10, x - L + 12, y + 4, x + L - 10, y + 4);
+    g.fillStyle(C.wood); g.fillRect(x - L + 4, y - 12, 2 * L - 8, 4);
+    g.fillStyle(C.woodDark); g.fillRect(x - 2, y - (era === 3 ? 78 : 58), 3, era === 3 ? 66 : 46);
+    g.fillStyle(C.cloth); g.fillTriangle(x + 1, y - (era === 3 ? 76 : 56), x + 1, y - 16, x + (era === 3 ? 38 : 28), y - 18);
+    if (era === 3) g.fillTriangle(x - 1, y - 70, x - 1, y - 20, x - 26, y - 22);
+    return;
+  }
   g.fillStyle(C.woodDark); g.fillRoundedRect(x - 34, y - 6, 68, 10, 4);
   g.fillStyle(C.wood); for (let i = -30; i < 30; i += 10) g.fillRect(x + i, y - 8, 8, 9);
   g.fillStyle(C.woodDark); g.fillRect(x - 2, y - 46, 3, 40);
@@ -753,4 +767,31 @@ function drawScaffold(g: Phaser.GameObjects.Graphics, p: Plot) {
   g.lineStyle(2, 0x6b4a2f, 0.8);
   for (let x = x0; x < x1 - 1; x += (x1 - x0) / 4) g.lineBetween(x, p.y - 24, x + (x1 - x0) / 4, top + 10);
   g.fillStyle(C.cloth, 0.35); g.fillRect(x0, top, x1 - x0, p.y - top);
+}
+
+/** Casa del Fogón: una ramada sobre el fuego que crece con el nivel. */
+function drawFogon(g: Phaser.GameObjects.Graphics, p: Plot, lvl: number) {
+  const { x, y } = p;
+  const w = 74 + lvl * 4, h = 58 + lvl * 2, peak = 34 + lvl * 2;
+  g.fillStyle(0x000000, 0.2); g.fillEllipse(x, y + 2, w + 30, 12);
+  // postes
+  g.fillStyle(C.woodDark);
+  const posts = lvl >= 4 ? [-w / 2, -w / 6, w / 6, w / 2] : [-w / 2, w / 2];
+  posts.forEach((dx) => g.fillRect(x + dx - 3, y - h, 6, h));
+  // techo de paja, más alto y con cumbrera tallada en las eras siguientes
+  g.fillStyle(C.thatch); g.fillTriangle(x - w / 2 - 16, y - h, x + w / 2 + 16, y - h, x, y - h - peak);
+  g.fillStyle(0x000000, 0.18); g.fillTriangle(x, y - h - peak, x + w / 2 + 16, y - h, x + 6, y - h);
+  g.fillStyle(C.wood); g.fillRect(x - w / 2 - 16, y - h - 3, w + 32, 5);
+  if (lvl >= 4) {
+    // tallas en las puntas
+    g.fillStyle(0xd9643a); g.fillTriangle(x - 5, y - h - peak, x + 5, y - h - peak, x, y - h - peak - 14);
+  }
+  if (lvl >= 7) {
+    // tótems a los lados
+    for (const dx of [-w / 2 - 26, w / 2 + 26]) {
+      g.fillStyle(C.woodDark); g.fillRect(x + dx - 5, y - 70, 10, 70);
+      g.fillStyle(0xd9643a); g.fillRect(x + dx - 6, y - 64, 12, 6);
+      g.fillStyle(0xf2c94c); g.fillRect(x + dx - 6, y - 44, 12, 5);
+    }
+  }
 }

@@ -31,7 +31,7 @@ code { background: #0a141b; padding: 1px 4px; border-radius: 4px; }
 /* ---------- Barra superior ---------- */
 .hud { position: fixed; top: 0; left: 0; right: 0; padding: 8px 10px calc(14px) max(10px, env(safe-area-inset-left));
   padding-top: max(8px, env(safe-area-inset-top)); background: linear-gradient(var(--panel) 60%, rgba(14,27,36,0)); pointer-events: none !important; }
-.hud-row { display: flex; align-items: center; gap: 10px; pointer-events: auto; max-width: calc(100% - 560px); flex-wrap: wrap; }
+.hud-row { display: flex; align-items: center; gap: 10px; pointer-events: auto; max-width: calc(100% - 860px); flex-wrap: wrap; }
 .cove-name { color: var(--gold); font-weight: bold; white-space: nowrap; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px 3px 5px; border-radius: 999px; background: rgba(10,20,27,0.75);
@@ -231,7 +231,34 @@ table.levels tr.past { color: var(--muted); opacity: 0.6; }
 table.levels tr.next { background: rgba(217,162,58,0.15); font-weight: bold; }
 .gold { color: #f2c94c; }
 /* entre tablet y pantalla grande la barra va solo con íconos para no tapar la marea */
-@media (min-width: 1101px) and (max-width: 1440px) {
+@media (min-width: 1101px) and (max-width: 1900px) {
   .nav button span { display: none; }
   .nav button { padding: 7px 9px; }
+  .hud-row { max-width: calc(100% - 340px); }
+  .chip { padding: 3px 8px 3px 4px; }
+}
+
+/* ---------- Colonias, feria y temporada ---------- */
+.barter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: rgba(255,255,255,0.04); border-radius: 8px; padding: 10px; }
+.barter select { font: inherit; background: #0a141b; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 7px 6px; }
+.barter output { color: var(--gold); font-weight: bold; min-width: 110px; }
+.site-row b svg { width: 18px; height: 18px; vertical-align: -3px; }
+.banner svg { width: 18px; height: 18px; vertical-align: -3px; }
+.panel h2 svg { width: 24px; height: 24px; vertical-align: -3px; }
+.podium { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
+.podium > div { background: rgba(242,201,76,0.08); border: 1px solid rgba(242,201,76,0.3); border-radius: 8px; padding: 8px; text-align: center; }
+.podium b { display: block; font-size: 20px; color: var(--gold); }
+.podium span { display: block; font-size: 13px; }
+.podium small { display: block; color: var(--muted); font-size: 11px; }
+table.ranking { width: 100%; border-collapse: collapse; }
+table.ranking th, table.ranking td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); }
+table.ranking td:last-child, table.ranking th:last-child { text-align: right; }
+table.ranking small { display: block; color: var(--muted); }
+table.ranking tr.me { background: rgba(217,162,58,0.15); }
+.exp-card > small { display: block; margin: 4px 0; }
+.exp-card .row { margin-top: 6px; }
+/* con 8 botones, en el teléfono la barra de abajo va más apretada */
+@media (max-width: 1100px) {
+  .nav button { min-width: 0; font-size: 10px; }
+  .nav button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }

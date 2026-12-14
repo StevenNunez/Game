@@ -17,6 +17,10 @@ La pregunta que este prototipo quiere responder: **¿la gente vuelve a leer su c
 - **Piratas y forajidos** en cuatro guaridas: de vez en cuando salen a asaltar una caleta (el vigía avisa 45 minutos antes) y se les puede atacar en su guarida para quedarse con su escondite.
 - **Oro**, escaso: se lava en las quebradas solo con bajamar, sale de restos de barcos y de los escondites de las guaridas. Hace falta para construir desde el nivel 4, paga mercenarios (1 oro = 2 guerreros) y compra víveres o materiales al mercader. Nadie te lo puede robar.
 - **Guía** dentro del juego: tu siguiente paso, 11 metas, qué se puede hacer y la tabla de niveles de cada edificio (hasta el 10). Si te falta algo para una obra, el aviso dice cuánto y lleva a la expedición que lo trae, con la gente ya elegida.
+- **Casa del Fogón**: el centro de la caleta. Ningún edificio puede pasar su nivel; marca la era (balsas, chalupas, lanchas a vela) y cuántas colonias se pueden tener (1 con Fogón 2, 2 con 5, 3 con 8).
+- **Colonias**: nueve yacimientos en islas y tierra adentro (bosques, cantera, salares, cobre y un lavadero de oro), con cupos compartidos entre caletas. La colonia junta su recurso sola y las barcas traen la carga.
+- **Madera y feria**: la madera hace barcas y el Fogón. Se tala, se trae de un bosque o se cambia en la feria, donde el recurso de tu caleta se paga mejor (10 dan 8; lo demás, 10 dan 5).
+- **Temporadas de 4 meses** (tres al año): ranking; al cierre, las tres mejores caletas ganan un título y oro para la siguiente, y la costa vuelve a empezar. La primera termina el 1 de mayo de 2027.
 - **Pantalla para celular**: barra de navegación abajo (o al costado en horizontal), paneles como hoja inferior y un consejo con lo más urgente.
 - **Tres órdenes permanentes**: defender o esconder la carga según cuántos atacan, vender lo que sobra al mercader y reconstruir la muralla.
 - **La crónica**: un relato armado con plantillas desde los eventos, con decisiones al final (vengarse, reforzar, revisar órdenes).
@@ -53,6 +57,7 @@ Proyecto del prototipo: `https://khsvnnacnsxdhugnpvft.supabase.co` (ref `khsvnna
    4. `20261213000004_the_live_notifications.sql` (avisos por correo; ver «Correos» más abajo)
    5. `20261214000005_the_live_aldea.sql` (víveres, expediciones, guaridas y piratas)
    6. `20261214000006_the_live_oro.sql` (oro: escaso y útil)
+   7. `20261215000007_the_live_colonias.sql` (Fogón, madera y barcas, colonias, trueque y temporadas)
 
    Si prefieres la CLI: `supabase link --project-ref khsvnnacnsxdhugnpvft` y luego `supabase db push`.
 2. **Autenticación.** En **Authentication → Sign In / Providers**, deja activo **Email**. Para un grupo chico de amigos puedes desactivar **Confirm email** y así entran sin confirmar el correo.

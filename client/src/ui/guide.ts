@@ -3,16 +3,17 @@ import { store } from '../lib/store';
 import type { GameState } from '../lib/api';
 import {
   EDIFICIOS, EDIFICIO_INFO, buildCost, MAX_LEVEL, produccion, EXPEDICION, GENTE_EN_CASA, expedicionMin,
-  type Edificio, type Destino,
+  MADERA_MONTE, truequeTasa, eraDe, coloniasMax, fogonParaColonias, PREMIOS,
+  type Edificio, type Destino, type Trocable,
 } from '@pleamar/shared/rules';
 import { isLowTide, tideCalendar } from '@pleamar/shared/world';
 import { duration, esc } from './dom';
 import { ICON } from './icons';
 
 type Res = ReturnType<typeof store.resources>;
-type Costo = { piedra: number; sal: number; cobre: number; oro: number };
-type Clave = 'piedra' | 'sal' | 'cobre' | 'oro';
-const RES = ['piedra', 'sal', 'cobre'] as const;
+type Costo = { piedra: number; sal: number; cobre: number; oro: number; madera?: number };
+type Clave = 'piedra' | 'sal' | 'cobre' | 'madera' | 'oro';
+const RES = ['piedra', 'sal', 'cobre', 'madera'] as const;
 
 export interface Falta {
   items: { k: Clave; n: number }[];
@@ -30,7 +31,7 @@ export interface Falta {
 export function nombreEdificio(s: GameState, b: Edificio) {
   return b === 'explotacion'
     ? ({ piedra: 'la Cantera', sal: 'las Salinas', cobre: 'la Mina de cobre' } as const)[s.cove.recurso]
-    : `${b === 'muralla' ? 'la' : 'el'} ${EDIFICIO_INFO[b].nombre}`;
+    : `${b === 'muralla' || b === 'fogon' ? 'la' : 'el'} ${EDIFICIO_INFO[b].nombre}`;
 }
 
 const y = (xs: string[]) => xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`;
@@ -40,15 +41,16 @@ export function falta(s: GameState, r: Res, c: Costo): Falta | null {
   const items: Falta['items'] = [];
   let peor: { k: (typeof RES)[number]; n: number; eta: number } | null = null;
   for (const k of RES) {
-    if (c[k] <= r[k]) continue;
-    const n = Math.ceil(c[k] - r[k]);
+    const need = c[k] ?? 0;
+    if (need <= r[k]) continue;
+    const n = Math.ceil(need - r[k]);
     items.push({ k, n });
-    const rate = produccion(s.cove.recurso, k, s.port.explotacion) * (r.hambre ? 0.5 : 1);
+    const rate = (k === 'madera' ? MADERA_MONTE : produccion(s.cove.recurso, k, s.port.explotacion)) * (r.hambre ? 0.5 : 1);
     const eta = (n / rate) * 3600e3;
     if (!peor || eta > peor.eta) peor = { k, n, eta };
   }
   if (c.oro > r.oro) items.push({ k: 'oro', n: c.oro - r.oro });
-  const noCabe = RES.some((k) => c[k] > r.cap);
+  const noCabe = RES.some((k) => (c[k] ?? 0) > r.cap);
   if (!items.length && !noCabe) return null;
 
   const lista = y(items.map((i) => `${i.n} ${i.k}`));
@@ -66,6 +68,12 @@ export function falta(s: GameState, r: Res, c: Costo): Falta | null {
       partes.push(`Manda ${people} a ${x.verbo}: vuelven en ${expedicionMin(peor.k, low)} min con ${people * x.porPersona}.`);
     }
     partes.push(`Sola, tu caleta lo junta en ${duration(peor.eta)}.`);
+    // si sobra el recurso de la caleta, la feria lo cambia
+    const principal = s.cove.recurso;
+    if (peor.k !== principal) {
+      const dar = Math.ceil(peor.n / truequeTasa(principal as Trocable, principal) / 10) * 10;
+      if (r[principal] - dar >= (c[principal] ?? 0)) partes.push(`O cambia ${dar} de ${principal} en la feria (Colonias).`);
+    }
   }
   if (c.oro > r.oro) {
     if (!f.dest && low && libres > 0) {
@@ -91,8 +99,9 @@ export function proximaObra(s: GameState, r: Res) {
   for (const b of EDIFICIOS) {
     const level = s.port[b] + s.queue.filter((q) => q.building === b).length + 1;
     if (level > MAX_LEVEL) continue;
+    if (b !== 'fogon' && level > s.port.fogon) continue; // tope del Fogón
     const c = buildCost(b, level);
-    let score = c.piedra + c.sal + c.cobre + c.oro * 30;
+    let score = c.piedra + c.sal + c.cobre + c.madera * 2 + c.oro * 30;
     if (b === 'explotacion') score *= 0.8;
     if (RES.some((k) => c[k] > r.cap)) score *= 3; // primero el almacén
     if (!best || score < best.score) best = { b, level, c, score };
@@ -109,17 +118,23 @@ export function metas(s: GameState): Meta[] {
   const all = (n: number) => EDIFICIOS.every((b) => p[b] >= n);
   const fuera = s.expeditions.length > 0 || localStorage.getItem('thelive.exp') === '1';
   return [
+    { text: 'Sube la Casa del Fogón a nivel 2', how: 'Es el centro de la caleta: ningún edificio puede pasar su nivel, y con nivel 2 ya puedes fundar una colonia.', done: p.fogon >= 2 },
     { text: 'Mejora tu explotación a nivel 2', how: 'Produce más de tu recurso principal y hace sitio para más gente.', done: p.explotacion >= 2 },
     { text: 'Manda tu primera expedición', how: 'En Expediciones: elige a cuántos mandas y a qué. Vuelven con la carga.', done: fuera },
     { text: 'Almacén a nivel 2', how: 'Guarda más y protege una parte en la bodega, donde nadie la puede saquear.', done: p.almacen >= 2 },
     { text: 'Campamento a nivel 2 y 10 guerreros', how: 'Los guerreros defienden la caleta de piratas y vecinos, y atacan guaridas.', done: p.campamento >= 2 && p.guerreros >= 10 },
     { text: 'Muralla a nivel 2', how: 'Cada nivel suma 15% a la defensa.', done: p.muralla >= 2 },
+    { text: 'Funda tu primera colonia', how: 'En Colonias: elige un yacimiento con lo que a tu caleta le falta (madera, cobre, sal...) y manda colonos en una barca.', done: s.colonies.length > 0 },
+    { text: 'Trae carga de una colonia', how: 'Las barcas van a la colonia y vuelven con lo que juntó.', done: localStorage.getItem('thelive.carga') === '1' || s.expeditions.some((e) => e.kind === 'transporte') },
     { text: 'Junta 15 de oro', how: 'Las obras de nivel 4 piden oro: lávalo en bajamar, busca restos de barcos o asalta una guarida.', done: Number(p.oro) >= 15 || EDIFICIOS.some((b) => p[b] >= 4) },
     { text: 'Primera obra de nivel 4', how: 'Desde aquí cada nivel pide oro (5 por nivel sobre el 3).', done: EDIFICIOS.some((b) => p[b] >= 4) },
+    { text: 'Fogón a nivel 4: era de las chalupas', how: 'Las chalupas cargan 250 cada una (las balsas, 100).', done: p.fogon >= 4 },
     { text: 'Explotación a nivel 5', how: 'Tu caleta produce 100 por hora de su recurso.', done: p.explotacion >= 5 },
+    { text: 'Tres colonias', how: 'Con el Fogón en nivel 8 puedes tener tres.', done: s.colonies.length >= 3 },
+    { text: 'Fogón a nivel 7: era de las lanchas a vela', how: 'Las lanchas cargan 500 cada una.', done: p.fogon >= 7 },
     { text: 'Todos los edificios a nivel 5', how: 'Una caleta firme: aguanta a los piratas y crece sola.', done: all(5) },
     { text: 'Explotación a nivel 10', how: 'El máximo: 200 por hora.', done: p.explotacion >= 10 },
-    { text: 'Caleta completa: todo a nivel 10', how: 'La meta final del prototipo.', done: all(MAX_LEVEL) },
+    { text: 'Caleta completa: todo a nivel 10', how: 'La caleta más grande de la costa. Y a pelear el primer lugar de la temporada.', done: all(MAX_LEVEL) },
   ];
 }
 
@@ -150,17 +165,21 @@ export function guideHtml(s: GameState, r: Res): string {
     const rows = Array.from({ length: MAX_LEVEL }, (_, i) => i + 1).map((n) => {
       const c = buildCost(b, n);
       if (n > lvl) quedan += c.secs;
-      return `<tr class="${n <= lvl ? 'past' : n === lvl + 1 ? 'next' : ''}"><td>${n}</td><td>${c.piedra}</td><td>${c.sal}</td><td>${c.cobre}</td><td class="gold">${c.oro || ''}</td><td>${duration(c.secs * 1000)}</td></tr>`;
+      return `<tr class="${n <= lvl ? 'past' : n === lvl + 1 ? 'next' : ''}"><td>${n}</td><td>${c.piedra}</td><td>${c.sal}</td><td>${c.cobre}</td>${b === 'fogon' ? `<td>${c.madera}</td>` : ''}<td class="gold">${c.oro || ''}</td><td>${duration(c.secs * 1000)}</td></tr>`;
     }).join('');
     return `<details><summary><b>${EDIFICIO_INFO[b].nombre}</b> · nivel ${lvl} de ${MAX_LEVEL}</summary>
       <p class="muted small">${esc(EDIFICIO_INFO[b].desc)}</p>
-      <table class="levels"><thead><tr><th>Nv</th><th>${ICON.piedra}</th><th>${ICON.sal}</th><th>${ICON.cobre}</th><th>${ICON.oro}</th><th>Tiempo</th></tr></thead><tbody>${rows}</tbody></table></details>`;
+      <table class="levels"><thead><tr><th>Nv</th><th>${ICON.piedra}</th><th>${ICON.sal}</th><th>${ICON.cobre}</th>${b === 'fogon' ? `<th>${ICON.madera}</th>` : ''}<th>${ICON.oro}</th><th>Tiempo</th></tr></thead><tbody>${rows}</tbody></table></details>`;
   }).join('');
 
   const hacer: [string, string, string][] = [
     [ICON.gestion, 'Construir', 'Toca un edificio en tu puerto, o abre Gestión. Las obras van de a una (hasta 3 en cola) y siguen aunque cierres el juego.'],
     [ICON.expedicion, 'Expediciones', 'Manda gente a pescar, raspar sal, cortar piedra, buscar cobre o lavar oro. Vuelven con carga según cuántos fueron.'],
     [ICON.viveres, 'Abastecer', 'La gente y los guerreros comen. Sin víveres hay hambre y todo rinde a la mitad. Pesca o sala pescado.'],
+    [ICON.fogon, 'Casa del Fogón', 'El centro de la caleta. Ningún edificio pasa su nivel; además marca tu era (balsas, chalupas, lanchas) y cuántas colonias puedes tener.'],
+    [ICON.colonia, 'Colonias', 'Tu caleta tiene una sola veta. Funda colonias en islas y tierra adentro, cada una con la suya, y trae la carga en barcas.'],
+    [ICON.madera, 'Madera y feria', 'La madera hace barcas y el Fogón: tálala, tráela de un bosque o cámbiala en la feria. Lo que produce tu caleta se cambia mejor.'],
+    [ICON.trofeo, 'Temporadas', 'Cada 4 meses termina la temporada: las 3 mejores caletas ganan un título y oro, y la costa vuelve a empezar.'],
     [ICON.oro, 'Oro', 'Escaso y no se puede robar. Lo piden las obras de nivel 4 o más; también paga mercenarios y al mercader.'],
     [ICON.mundo, 'Mundo y mareas', 'Camina por la costa. Con bajamar aparecen vetas y restos de barcos para recoger, y se cruzan las quebradas.'],
     [ICON.guarida, 'Guaridas', 'Piratas y forajidos salen a asaltar (el vigía avisa 45 min antes). Atácalos en su guarida y llévate su escondite.'],
@@ -177,10 +196,13 @@ export function guideHtml(s: GameState, r: Res): string {
     <h3>Qué puedes hacer</h3>
     <div class="howto">${hacer.map(([i, t, d]) => `<div>${i}<p><b>${t}</b><small>${d}</small></p></div>`).join('')}</div>
     <h3>Edificios y niveles</h3>
-    <p class="muted">Hay 4 edificios y cada uno llega hasta el nivel ${MAX_LEVEL}. Cada nivel cuesta 1,7 veces más que el anterior y tarda el doble; desde el nivel 4 piden oro.
+    <p class="muted">Hay 5 edificios y cada uno llega hasta el nivel ${MAX_LEVEL}, pero ninguno puede pasar a la Casa del Fogón. Cada nivel cuesta 1,7 veces más que el anterior y tarda el doble; desde el nivel 4 piden oro.
+      Tu Fogón está en nivel ${s.port.fogon}: ${eraDe(s.port.fogon).nombre.toLowerCase()}, ${coloniasMax(s.port.fogon)} colonia${coloniasMax(s.port.fogon) === 1 ? '' : 's'}${coloniasMax(s.port.fogon) < 3 ? ` (la siguiente con nivel ${fogonParaColonias(coloniasMax(s.port.fogon) + 1)})` : ''}.
       Te quedan <b>${duration(quedan * 1000)}</b> de obras para completar la caleta.</p>
     ${tablas}
     <h3>¿Hay un final?</h3>
-    <p class="muted">No hay tiempo límite ni temporadas: el mundo sigue mientras juegues, y la producción corre aunque no estés.
-      Si pasas 14 días sin entrar tu caleta se duerme: nadie la puede asaltar, pero tampoco le llegan piratas.</p>`;
+    <p class="muted">Sí: cada temporada dura 4 meses (tres al año).${s.season ? ` La ${esc(s.season.name)} termina en <b>${duration(new Date(s.season.ends_at).getTime() - store.serverNow())}</b>.` : ''}
+      Al cierre, las tres caletas con más puntaje ganan un título (${PREMIOS.join(', ')}) y oro para la siguiente, y la costa vuelve a empezar desde cero.
+      La producción corre aunque no estés. Si pasas 14 días sin entrar tu caleta se duerme: nadie la puede asaltar, pero tampoco le llegan piratas.</p>
+    <button class="secondary" data-open="season">${ICON.trofeo} Ver el ranking</button>`;
 }
