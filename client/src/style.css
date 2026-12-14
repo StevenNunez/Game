@@ -321,3 +321,35 @@ button.claim svg { width: 16px; height: 16px; vertical-align: -3px; }
 @media (max-height: 520px) and (orientation: landscape) {
   .nuna { top: calc(50px + env(safe-area-inset-top)); right: auto; width: min(400px, 55vw); }
 }
+
+/* ---------- Cofradía ---------- */
+.tag { display: inline-block; font-size: 11px; font-weight: bold; letter-spacing: 0.06em; padding: 0 6px; border-radius: 4px;
+  background: rgba(255,210,122,0.16); color: var(--gold); border: 1px solid rgba(255,210,122,0.35); vertical-align: 2px; }
+.guild-card, .member { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.guild-card p { margin: 2px 0; }
+.guild-card small, .member small { display: block; }
+.member.me b { color: var(--gold); }
+.member-actions { display: flex; gap: 8px; align-items: center; flex: none; }
+.send-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px; margin: 4px 0 6px; background: rgba(255,255,255,0.04); border-radius: 8px; }
+.send-row small { width: 100%; }
+.send-row select, .guild-new input, .say input { font: inherit; background: #0a141b; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; }
+.guild-new { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.guild-new label { display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
+.guild-new #g-name { width: 190px; }
+.guild-new #g-tag { width: 72px; text-transform: uppercase; }
+.motto { font-style: italic; color: var(--muted); margin-top: -6px; }
+.chat { height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: rgba(0,0,0,0.25);
+  border: 1px solid var(--line); border-radius: 10px; }
+.msg { max-width: 85%; padding: 5px 9px; border-radius: 10px; background: rgba(255,255,255,0.07); font-size: 14px; }
+.msg b { display: block; font-size: 12px; color: var(--gold); }
+.msg small { display: block; font-size: 10.5px; color: var(--muted); text-align: right; }
+.msg span { overflow-wrap: anywhere; }
+.msg.mine { align-self: flex-end; background: rgba(217,100,58,0.25); }
+.msg.mine b { display: none; }
+.msg.note { align-self: center; background: none; font-style: italic; color: var(--muted); font-size: 12.5px; text-align: center; }
+.say { display: flex; gap: 6px; margin-top: 8px; }
+.say input { flex: 1; min-width: 0; }
+@media (max-width: 1100px) {
+  .chat { height: 200px; }
+  .say input, .send-row select, .guild-new input { font-size: 16px; }
+}

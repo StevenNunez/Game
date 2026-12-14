@@ -15,10 +15,11 @@ import { el, esc, root, duration, dateTime } from './dom';
 import { nav } from '../lib/nav';
 import { falta, irABuscar, proximaObra, nombreEdificio, guideHtml, premioTxt } from './guide';
 import { nunaView, NUNA } from './nuna';
+import { sinCofradiaHtml, cofradiaHtml, chatHtml } from './guild';
 import { play, setSonido, sonidoActivo, setCerca, type Sfx } from '../lib/sfx';
-import type { Premio } from '../lib/api';
+import type { Premio, GuildInfo, GuildMsg } from '../lib/api';
 
-type PanelKind = 'port' | 'cove' | 'chronicle' | 'tide' | 'building' | 'world' | 'home' | 'expeditions' | 'lairs' | 'lair' | 'guide' | 'colonies' | 'season' | null;
+type PanelKind = 'port' | 'cove' | 'chronicle' | 'tide' | 'building' | 'world' | 'home' | 'expeditions' | 'lairs' | 'lair' | 'guide' | 'colonies' | 'season' | 'guild' | null;
 
 const coloniaRateTxt = (r: Parameters<typeof coloniaRate>[0], lvl: number) => coloniaRate(r, lvl);
 
@@ -80,6 +81,7 @@ class UI {
       else if (k === 'guide') this.openGuide();
       else if (k === 'colonies') this.openColonies();
       else if (k === 'season') this.openSeason();
+      else if (k === 'guild') this.openGuild();
       else if (k === 'chronicle') this.openChronicle();
       else if (k === 'tide') this.openTide();
       else if (k === 'expeditions') this.openExpeditions();
@@ -119,6 +121,7 @@ class UI {
       if (this.open === 'lair') this.renderLair();
       if (this.open === 'guide') this.renderGuide();
       if (this.open === 'colonies') this.renderColonies();
+      if (this.open === 'guild') this.renderGuild();
     });
     nav.on(() => { this.renderHud(); setCerca(nav.view === 'port'); if (nav.view === 'port') this.setNearNode(null); });
     setInterval(() => { this.renderHud(); this.tickCountdowns(); this.checkDue(); }, 1000);
@@ -186,6 +189,7 @@ class UI {
       ${nav.view === 'port' ? `<button data-open="world" title="Mundo">${ICON.mundo}<span>Mundo</span></button>` : `<button data-open="home" title="Mi puerto">${ICON.puerto}<span>Mi puerto</span></button>`}
       <button data-open="expeditions" class="${this.open === 'expeditions' ? 'on' : ''}" title="Expediciones">${ICON.expedicion}<span>Expediciones</span>${(() => { const n = s.expeditions.filter((e) => e.kind === 'recoleccion' || e.kind === 'guarida').length; return n ? `<i>${n}</i>` : ''; })()}</button>
       <button data-open="colonies" class="${this.open === 'colonies' ? 'on' : ''}" title="Colonias">${ICON.colonia}<span>Colonias</span>${(() => { const n = s.expeditions.filter((e) => e.kind === 'colonia' || e.kind === 'transporte').length; return n ? `<i>${n}</i>` : ''; })()}</button>
+      <button data-open="guild" class="${this.open === 'guild' ? 'on' : ''}" title="Cofradía">${ICON.cofradia}<span>Cofradía</span>${s.guild?.unread ? `<i>${s.guild.unread}</i>` : ''}</button>
       <button data-open="lairs" class="${this.open === 'lairs' || this.open === 'lair' ? 'on' : ''}" title="Guaridas">${ICON.guarida}<span>Guaridas</span>${s.pirates.length ? '<i class="red">!</i>' : ''}</button>
       <button data-open="chronicle" class="${this.open === 'chronicle' ? 'on' : ''}" title="Crónica">${ICON.cronica}<span>Crónica</span>${s.unread ? `<i>${s.unread}</i>` : ''}</button>
       <button data-open="port" class="${this.open === 'port' ? 'on' : ''}" title="Gestión">${ICON.gestion}<span>Gestión</span></button>
@@ -372,6 +376,114 @@ class UI {
     } finally {
       this.busy = false;
     }
+  }
+
+  // ---------- Cofradía ----------
+  private guildList: GuildInfo[] | null = null;
+  private chat: GuildMsg[] = [];
+  private chatFor = 0;
+  private chatPoll = 0;
+  private sendTo: number | null = null;
+  private sendRes = 'piedra';
+  private sendN = 100;
+
+  openGuild() {
+    this.open = 'guild';
+    this.guildList = null;
+    this.renderGuild();
+    this.loadGuild();
+    clearInterval(this.chatPoll);
+    // mientras el panel esté abierto, el chat se actualiza solo
+    this.chatPoll = window.setInterval(() => {
+      if (this.open !== 'guild') { clearInterval(this.chatPoll); return; }
+      if (store.state?.guild && !document.hidden) this.pullChat().catch(() => {});
+    }, 6000);
+  }
+
+  private async loadGuild() {
+    const s = store.state!;
+    try {
+      if (s.guild) {
+        if (this.chatFor !== s.guild.id) { this.chat = []; this.chatFor = s.guild.id; }
+        await this.pullChat(true);
+      } else {
+        this.guildList = await api.guilds();
+        if (this.open === 'guild') this.renderGuild();
+      }
+    } catch (e) { this.toast((e as Error).message, 'error'); }
+  }
+
+  private pulling = false;
+  private async pullChat(force = false) {
+    if (this.pulling) return;
+    this.pulling = true;
+    const last = this.chat.length ? this.chat[this.chat.length - 1].id : 0;
+    const nuevos = await api.guildChat(last).finally(() => { this.pulling = false; });
+    if (!nuevos.length) return;
+    if (last && nuevos.some((m) => !m.mine)) play('tap');
+    this.chat = [...this.chat, ...nuevos].slice(-80);
+    this.paintChat(force);
+    // ya se leyó: que se apague la burbuja de la barra
+    if (store.state?.guild?.unread) store.refresh().catch(() => {});
+  }
+
+  private paintChat(force = false) {
+    const box = this.panel.querySelector<HTMLElement>('#chat');
+    if (!box) return;
+    const abajo = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    box.innerHTML = chatHtml(this.chat);
+    if (force || abajo || !box.dataset.ready) { box.scrollTop = box.scrollHeight; box.dataset.ready = '1'; }
+  }
+
+  private renderGuild() {
+    const s = store.state!;
+    if (!s.guild) {
+      this.show('guild', sinCofradiaHtml(this.guildList));
+      this.panel.querySelectorAll<HTMLButtonElement>('[data-join]').forEach((b) => {
+        b.onclick = () => this.act(() => api.joinGuild(Number(b.dataset.join)), 'Te uniste a la cofradía.', 'premio').then(() => this.openGuild());
+      });
+      const c = this.panel.querySelector('#g-create') as HTMLButtonElement | null;
+      if (c) c.onclick = () => {
+        const name = (this.panel.querySelector('#g-name') as HTMLInputElement).value;
+        const tag = (this.panel.querySelector('#g-tag') as HTMLInputElement).value;
+        this.act(() => api.createGuild(name, tag), 'Fundaste la cofradía.', 'premio').then(() => { if (store.state?.guild) this.openGuild(); });
+      };
+      return;
+    }
+    if (this.chatFor !== s.guild.id) { this.chat = []; this.chatFor = s.guild.id; this.pullChat().catch(() => {}); }
+    this.show('guild', cofradiaHtml(s, this.chat, this.sendTo, this.sendRes, this.sendN));
+    this.paintChat();
+    const say = this.panel.querySelector('#say') as HTMLInputElement;
+    const decir = async () => {
+      const body = say.value.trim();
+      if (!body) return;
+      say.value = '';
+      try {
+        this.chat = await api.guildSay(body);
+        this.paintChat();
+        const box = this.panel.querySelector('#chat'); if (box) box.scrollTop = box.scrollHeight;
+      } catch (e) { say.value = body; this.toast((e as Error).message, 'error'); }
+    };
+    (this.panel.querySelector('#say-go') as HTMLButtonElement).onclick = decir;
+    say.onkeydown = (e) => { if (e.key === 'Enter') decir(); };
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-send-to]').forEach((b) => {
+      b.onclick = () => { const to = Number(b.dataset.sendTo); this.sendTo = this.sendTo === to ? null : to; this.renderGuild(); };
+    });
+    const go = this.panel.querySelector('#snd-go') as HTMLButtonElement | null;
+    if (go && this.sendTo) go.onclick = () => {
+      this.sendRes = (this.panel.querySelector('#snd-r') as HTMLSelectElement).value;
+      this.sendN = Number((this.panel.querySelector('#snd-n') as HTMLInputElement).value);
+      const to = this.sendTo!;
+      this.act(() => api.guildSend(to, this.sendRes, this.sendN), 'La balsa salió con tu envío.', 'zarpar').then(() => this.pullChat(true));
+    };
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-kick]').forEach((b) => {
+      b.onclick = () => { if (confirm(`¿Expulsar a ${b.dataset.name} de la cofradía?`)) this.act(() => api.kickMember(Number(b.dataset.kick))).then(() => this.pullChat(true)); };
+    });
+    const motto = this.panel.querySelector('#motto-go') as HTMLButtonElement | null;
+    if (motto) motto.onclick = () => this.act(() => api.setMotto((this.panel.querySelector('#motto') as HTMLInputElement).value), 'Lema guardado.');
+    (this.panel.querySelector('#g-leave') as HTMLButtonElement).onclick = () => {
+      if (confirm('¿Dejar la cofradía?')) this.act(() => api.leaveGuild(), 'Dejaste la cofradía.').then(() => { this.chat = []; this.chatFor = 0; this.openGuild(); });
+    };
   }
 
   // ---------- Colonias, barcas y feria ----------
@@ -759,6 +871,7 @@ class UI {
     const travelMs = Math.max(1200, (dist / 1500) * 3600) * 1000;
     let attack = '';
     if (!c.owner) attack = '<p class="muted">Caleta libre: la ocupará el próximo jugador que llegue al mundo.</p>';
+    else if (c.ally) attack = `<p class="muted">Es de tu cofradía: entre cofrades no se asalta.</p><button class="secondary" data-open="guild">${ICON.cofradia} Enviarle recursos</button>`;
     else if (c.protected) attack = '<p class="muted">Está protegida: no se puede asaltar por ahora.</p>';
     else if (c.dormant) attack = '<p class="muted">Está dormida: su dueño no entra hace más de 14 días.</p>';
     else if (!sameZone && !low) attack = '<p class="muted">Está al otro lado de una quebrada. Con pleamar no se puede cruzar: espera la bajamar.</p>';
@@ -771,7 +884,7 @@ class UI {
 
     this.show('cove', `
       <h2>${esc(c.name)}</h2>
-      <p>${c.owner ? `Puerto de <b>${esc(c.owner)}</b> · poder ${c.score}` : 'Sin dueño'}<br>
+      <p>${c.owner ? `Puerto de <b>${esc(c.owner)}</b>${c.tag ? ` <span class="tag">${esc(c.tag)}</span>` : ''} · poder ${c.score}` : 'Sin dueño'}<br>
       <span class="muted">Produce ${NOMBRE_RECURSO[c.recurso].toLowerCase()} · ${sameZone ? 'en tu zona' : 'en otra zona'}</span></p>
       ${attack}`);
     const btn = this.panel.querySelector('#atk') as HTMLButtonElement | null;
@@ -1012,6 +1125,7 @@ class UI {
           else if (d.action === 'guaridas') this.openLairs();
           else if (d.action === 'colonias') this.openColonies();
           else if (d.action === 'temporada') this.openSeason();
+          else if (d.action === 'cofradia') this.openGuild();
           else if (d.action === 'puerto') { this.close(); nav.showPort(); }
           else this.openPort();
         };

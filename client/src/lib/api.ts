@@ -54,7 +54,12 @@ export interface March {
 export interface CoveInfo {
   id: number; name: string; x: number; y: number; zone: number; recurso: Recurso;
   owner: string | null; mine: boolean | null; protected: boolean; dormant: boolean; score: number | null;
+  tag?: string | null; ally?: boolean;
 }
+export interface GuildMember { cove_id: number; name: string; cove: string; role: 'jefe' | 'miembro'; score: number; me: boolean; away: boolean }
+export interface Guild { id: number; name: string; tag: string; motto: string; role: 'jefe' | 'miembro'; unread: number; members: GuildMember[] }
+export interface GuildInfo { id: number; name: string; tag: string; motto: string; members: number; score: number; names: string[] }
+export interface GuildMsg { id: number; cove_id: number | null; name: string; body: string; at: string; mine: boolean }
 export interface GameState {
   now: string;
   player: { id: string; name: string; cove_id: number; chronicle_read_at: string; created_at: string; notify_email?: boolean } | null;
@@ -74,6 +79,7 @@ export interface GameState {
   season: Season | null;
   goals: { claimed: string[]; rewards: Record<string, Premio> };
   daily: { ready: boolean; day: number; reward: Premio } | null;
+  guild: Guild | null;
 }
 export type Premio = Partial<Record<'piedra' | 'sal' | 'cobre' | 'madera' | 'viveres' | 'oro' | 'guerreros' | 'barcas', number>>;
 export interface GameEvent { id: number; kind: string; data: any; at: string }
@@ -111,6 +117,15 @@ export const api = {
   ranking: () => rpc<Ranking>('get_ranking'),
   claimGoal: (goal: string) => rpc<{ reward: Premio; state: GameState }>('claim_goal', { p_goal: goal }),
   claimDaily: () => rpc<{ reward: Premio; day: number; state: GameState }>('claim_daily'),
+  guilds: () => rpc<GuildInfo[]>('list_guilds'),
+  createGuild: (name: string, tag: string) => rpc<GameState>('create_guild', { p_name: name, p_tag: tag }),
+  joinGuild: (id: number) => rpc<GameState>('join_guild', { p_guild: id }),
+  leaveGuild: () => rpc<GameState>('leave_guild'),
+  kickMember: (cove: number) => rpc<GameState>('kick_member', { p_cove: cove }),
+  setMotto: (motto: string) => rpc<GameState>('set_guild_motto', { p_motto: motto }),
+  guildSay: (body: string) => rpc<GuildMsg[]>('guild_say', { p_body: body }),
+  guildChat: (after: number) => rpc<GuildMsg[]>('guild_chat', { p_after: after }),
+  guildSend: (to: number, recurso: string, cantidad: number) => rpc<GameState>('guild_send', { p_to: to, p_recurso: recurso, p_cantidad: cantidad }),
   setNotifyEmail: (on: boolean) => rpc<GameState>('set_notify_email', { p_on: on }),
 };
 

@@ -29,6 +29,7 @@ class Store {
     // por si falta la migración 0008 (premios y regalo diario)
     state.goals ??= { claimed: [], rewards: {} };
     state.daily ??= null;
+    state.guild ??= null; // migración 0009
     this.state = state;
     if (state.now) this.clockSkew = new Date(state.now).getTime() - Date.now();
     this.emit();

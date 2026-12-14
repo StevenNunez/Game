@@ -246,7 +246,7 @@ export class WorldScene extends Phaser.Scene {
   // ---------- Caletas ----------
   private drawCoves() {
     if (!this.coveLayer) return;
-    const sig = JSON.stringify(store.world.map((c) => [c.id, c.owner, c.mine, c.protected, c.dormant, c.score]));
+    const sig = JSON.stringify(store.world.map((c) => [c.id, c.owner, c.mine, c.protected, c.dormant, c.score, c.tag, c.ally]));
     if (sig === this.coveSig) return;
     this.coveSig = sig;
     this.coveLayer.removeAll(true);
@@ -319,8 +319,8 @@ export class WorldScene extends Phaser.Scene {
     this.coveLayer.add(g);
 
     const sub = c.mine ? 'tu caleta · entrar'
-      : c.owner ? `${c.owner}${c.protected ? ' · protegida' : ''}${c.dormant ? ' · dormida' : ''}` : 'libre';
-    const color = c.mine ? '#ffd27a' : c.owner ? '#f4ead2' : '#b9c9d2';
+      : c.owner ? `${c.tag ? `[${c.tag}] ` : ''}${c.owner}${c.ally ? ' · cofrade' : ''}${c.protected ? ' · protegida' : ''}${c.dormant ? ' · dormida' : ''}` : 'libre';
+    const color = c.mine ? '#ffd27a' : c.ally ? '#9be08a' : c.owner ? '#f4ead2' : '#b9c9d2';
     const tall = c.owner && (c.score ?? 0) >= 5; // con casa o torre el cartel va más arriba
     this.plate(c.x, c.y - (tall ? 62 : 48), c.name, sub, color, false, !!c.mine).setData('cove', true);
   }

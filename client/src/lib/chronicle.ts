@@ -29,7 +29,7 @@ export function lootText(loot: Record<string, number> | null | undefined): strin
   return parts.slice(0, -1).join(', ') + ' y ' + parts[parts.length - 1];
 }
 
-export interface Decision { label: string; action: 'vengarse' | 'puerto' | 'ordenes' | 'expediciones' | 'guaridas' | 'colonias' | 'temporada'; cove?: number }
+export interface Decision { label: string; action: 'vengarse' | 'puerto' | 'ordenes' | 'expediciones' | 'guaridas' | 'colonias' | 'temporada' | 'cofradia'; cove?: number }
 
 export function narrate(e: GameEvent): { text: string; decisions?: Decision[] } {
   const d = e.data ?? {};
@@ -162,6 +162,8 @@ export function narrate(e: GameEvent): { text: string; decisions?: Decision[] } 
       const yo = d.place ? ` Tu caleta quedó en el lugar ${d.place}°: ¡felicidades!` : '';
       return { text: `${w} terminó la ${d.season}. ${lista ? `Los mejores: ${lista}.` : ''}${yo} El mar se llevó todo y la costa vuelve a empezar.`, decisions: [{ label: 'Ver ranking', action: 'temporada' }] };
     }
+    case 'envio':
+      return { text: `${w} llegó una balsa de ${d.de}, de tu cofradía, con ${d.cantidad} de ${d.recurso === 'viveres' ? 'víveres' : d.recurso}.`, decisions: [{ label: 'Ir a la cofradía', action: 'cofradia' }] };
     default:
       return { text: `${w}: ${e.kind}` };
   }
