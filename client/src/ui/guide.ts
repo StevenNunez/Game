@@ -71,8 +71,9 @@ export function falta(s: GameState, r: Res, c: Costo): Falta | null {
     // si sobra el recurso de la caleta, la feria lo cambia
     const principal = s.cove.recurso;
     if (peor.k !== principal) {
-      const dar = Math.ceil(peor.n / truequeTasa(principal as Trocable, principal) / 10) * 10;
-      if (r[principal] - dar >= (c[principal] ?? 0)) partes.push(`O cambia ${dar} de ${principal} en la feria (Colonias).`);
+      const dar = Math.ceil(peor.n / truequeTasa(principal as Trocable, peor.k, principal) / 10) * 10;
+      const feria = s.feria ? s.feria.max - s.feria.usado : Infinity;
+      if (r[principal] - dar >= (c[principal] ?? 0) && dar <= feria) partes.push(`O cambia ${dar} de ${principal} en la feria (Colonias).`);
     }
   }
   if (c.oro > r.oro) {
@@ -216,7 +217,7 @@ export function guideHtml(s: GameState, r: Res): string {
     [ICON.viveres, 'Abastecer', 'La gente y los guerreros comen. Sin víveres hay hambre y todo rinde a la mitad. Pesca o sala pescado.'],
     [ICON.fogon, 'Casa del Fogón', 'El centro de la caleta. Ningún edificio pasa su nivel; además marca tu era (balsas, chalupas, lanchas) y cuántas colonias puedes tener.'],
     [ICON.colonia, 'Colonias', 'Tu caleta tiene una sola veta. Funda colonias en islas y tierra adentro, cada una con la suya, y trae la carga en barcas.'],
-    [ICON.madera, 'Madera y feria', 'La madera hace barcas y el Fogón: tálala, tráela de un bosque o cámbiala en la feria. Lo que produce tu caleta se cambia mejor.'],
+    [ICON.madera, 'Madera y feria', 'La madera hace barcas y el Fogón: tálala, tráela de un bosque o cámbiala en la feria. La feria cobra comisión y tiene un tope diario: ir a buscar siempre rinde más, cambiar es para salir de un apuro.'],
     [ICON.trofeo, 'Temporadas', 'Cada 4 meses termina la temporada: las 3 mejores caletas ganan un título y oro, y la costa vuelve a empezar.'],
     [ICON.oro, 'Oro', 'Escaso y no se puede robar. Lo piden las obras de nivel 4 o más; también paga mercenarios y al mercader.'],
     [ICON.mundo, 'Mundo y mareas', 'Camina por la costa. Con bajamar aparecen vetas y restos de barcos para recoger, y se cruzan las quebradas.'],

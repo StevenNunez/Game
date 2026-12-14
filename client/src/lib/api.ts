@@ -57,7 +57,8 @@ export interface CoveInfo {
   tag?: string | null; ally?: boolean;
 }
 export interface GuildMember { cove_id: number; name: string; cove: string; role: 'jefe' | 'miembro'; score: number; me: boolean; away: boolean }
-export interface Guild { id: number; name: string; tag: string; motto: string; role: 'jefe' | 'miembro'; unread: number; members: GuildMember[] }
+export interface Guild { id: number; name: string; tag: string; motto: string; role: 'jefe' | 'miembro'; unread: number; members: GuildMember[];
+  envios?: Record<string, { restante: number; abre: string }> }
 export interface GuildInfo { id: number; name: string; tag: string; motto: string; members: number; score: number; names: string[] }
 export interface GuildMsg { id: number; cove_id: number | null; name: string; body: string; at: string; mine: boolean }
 export interface GameState {
@@ -80,6 +81,7 @@ export interface GameState {
   goals: { claimed: string[]; rewards: Record<string, Premio> };
   daily: { ready: boolean; day: number; reward: Premio } | null;
   guild: Guild | null;
+  feria?: { max: number; usado: number };
 }
 export type Premio = Partial<Record<'piedra' | 'sal' | 'cobre' | 'madera' | 'viveres' | 'oro' | 'guerreros' | 'barcas', number>>;
 export interface GameEvent { id: number; kind: string; data: any; at: string }

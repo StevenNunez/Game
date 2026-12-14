@@ -1,7 +1,7 @@
 // Cofradías: HTML del panel (lista para unirse, o la cofradía propia con su chat).
-import type { GameState, GuildInfo, GuildMsg } from '../lib/api';
+import type { GameState, GuildInfo, GuildMember, GuildMsg } from '../lib/api';
 import { ICON } from './icons';
-import { esc } from './dom';
+import { esc, duration } from './dom';
 
 export const COFRADIA_MAX = 8;
 export const ENVIABLES = ['piedra', 'sal', 'cobre', 'madera', 'viveres'] as const;
@@ -56,6 +56,23 @@ export function sinCofradiaHtml(list: GuildInfo[] | null) {
 export function cofradiaHtml(s: GameState, msgs: GuildMsg[], sendTo: number | null, sendRes: string, sendN: number) {
   const g = s.guild!;
   const jefe = g.role === 'jefe';
+  const now = Date.now();
+  // envíos: 24 h en la cofradía para ambos y un tope diario de lo que cada uno recibe
+  const envioHtml = (m: GuildMember) => {
+    const yo = g.members.find((x) => x.me)!;
+    const lim = g.envios?.[m.cove_id];
+    const abre = Math.max(new Date(g.envios?.[yo.cove_id]?.abre ?? 0).getTime(), new Date(lim?.abre ?? 0).getTime());
+    if (abre > now) {
+      return `<div class="send-row"><small class="muted">Los envíos se abren cuando ambos llevan 24 horas en la cofradía: faltan ${duration(abre - now)}.</small></div>`;
+    }
+    const queda = lim?.restante ?? 0;
+    return `<div class="send-row">
+      <select id="snd-r">${ENVIABLES.map((r) => `<option value="${r}" ${r === sendRes ? 'selected' : ''}>${nombre(r)}</option>`).join('')}</select>
+      <input type="number" id="snd-n" min="10" max="${Math.min(1000, queda)}" step="10" value="${Math.min(sendN, queda)}">
+      <button id="snd-go" ${queda < 10 ? 'disabled' : ''}>Enviar a ${esc(m.name)}</button>
+      <small class="muted">Hoy ${esc(m.name)} puede recibir <b>${queda}</b> más de la cofradía (el tope crece con su Fogón).
+        Llega al instante; lo que no quepa en su almacén se queda en el tuyo.</small></div>`;
+  };
   const members = g.members.map((m) => `
     <div class="member ${m.me ? 'me' : ''}">
       <div><b>${esc(m.name)}</b>${m.role === 'jefe' ? ' <span class="tag">jefe</span>' : ''}${m.away ? ' <small class="muted">· ausente</small>' : ''}
@@ -64,11 +81,7 @@ export function cofradiaHtml(s: GameState, msgs: GuildMsg[], sendTo: number | nu
         <button class="secondary" data-send-to="${m.cove_id}">${sendTo === m.cove_id ? 'Cerrar' : 'Enviar'}</button>
         ${jefe ? `<button class="link" data-kick="${m.cove_id}" data-name="${esc(m.name)}">Expulsar</button>` : ''}</div>`}
     </div>
-    ${sendTo === m.cove_id ? `<div class="send-row">
-      <select id="snd-r">${ENVIABLES.map((r) => `<option value="${r}" ${r === sendRes ? 'selected' : ''}>${nombre(r)}</option>`).join('')}</select>
-      <input type="number" id="snd-n" min="10" max="1000" step="10" value="${sendN}">
-      <button id="snd-go">Enviar a ${esc(m.name)}</button>
-      <small class="muted">Llega al instante. Lo que no quepa en su almacén se queda en el tuyo.</small></div>` : ''}`).join('');
+    ${sendTo === m.cove_id ? envioHtml(m) : ''}`).join('');
   return `
     <h2>${ICON.cofradia} ${esc(g.name)} <span class="tag">${esc(g.tag)}</span></h2>
     ${g.motto ? `<p class="motto">«${esc(g.motto)}»</p>` : ''}

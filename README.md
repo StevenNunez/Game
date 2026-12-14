@@ -23,6 +23,7 @@ La pregunta que este prototipo quiere responder: **¿la gente vuelve a leer su c
 - **Temporadas de 4 meses** (tres al año): ranking; al cierre, las tres mejores caletas ganan un título y oro para la siguiente, y la costa vuelve a empezar. La primera termina el 1 de mayo de 2027.
 - **Primeros pasos**: Nuna, la anciana del fogón, acompaña las primeras 9 metas. Cada meta da un premio, hay un regalo por volver cada día (racha de 7) y los niveles 2 y 3 se construyen en minutos.
 - **Cofradías**: alianzas de hasta 8 caletas con chat propio, envío de recursos entre miembros y sin asaltos entre ellos. Su marca se ve en el mapa y duran de una temporada a otra.
+- **Economía justa**: cada recurso vale según lo que cuesta juntarlo (el cobre el doble). La feria cobra comisión, tiene tope diario y no compra víveres. Los envíos de cofradía exigen 24 h de antigüedad y tienen un tope por día. Ir a buscar siempre rinde más que cambiar.
 - **Sonido y celebraciones**: olas y fuego de fondo, efectos al construir, recoger y subir de nivel. Todo se genera en el navegador, sin archivos de audio. Se silencia con el botón de la barra.
 - **Pantalla para celular**: barra de navegación abajo (o al costado en horizontal), paneles como hoja inferior y un consejo con lo más urgente.
 - **Tres órdenes permanentes**: defender o esconder la carga según cuántos atacan, vender lo que sobra al mercader y reconstruir la muralla.
@@ -63,6 +64,7 @@ Proyecto del prototipo: `https://khsvnnacnsxdhugnpvft.supabase.co` (ref `khsvnna
    7. `20261215000007_the_live_colonias.sql` (Fogón, madera y barcas, colonias, trueque y temporadas)
    8. `20261216000008_the_live_primeros_pasos.sql` (obras rápidas al inicio, premios por metas, regalo diario)
    9. `20261217000009_the_live_cofradias.sql` (cofradías: chat, envíos, sin asaltos entre cofrades)
+   10. `20261218000010_the_live_economia_justa.sql` (comerciar nunca rinde más que ir a buscar: feria por valor y con tope, mercader, límites de envíos)
 
    Si prefieres la CLI: `supabase link --project-ref khsvnnacnsxdhugnpvft` y luego `supabase db push`.
 2. **Autenticación.** En **Authentication → Sign In / Providers**, deja activo **Email**. Para un grupo chico de amigos puedes desactivar **Confirm email** y así entran sin confirmar el correo.

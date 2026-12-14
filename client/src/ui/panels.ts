@@ -7,7 +7,7 @@ import {
   EXPEDICION, DESTINOS, expedicionMin, EXPEDICIONES_MAX, GENTE_EN_CASA, CARGA_GUERRERO, SALAR,
   COME_GENTE, COME_GUERRERO, VIVERES_ORILLA, MERCADER_ORO, MERCENARIOS_POR_ORO, type Destino,
   eraDe, coloniasMax, barcasMax, fogonParaColonias, COLONIA_COSTO, COLONIA_MAX, coloniaMejora, coloniaRate,
-  TROCABLES, truequeTasa, PREMIOS, PREMIO_ORO, MADERA_MONTE, type Trocable,
+  TROCABLES, TROCABLES_DAR, truequeTasa, feriaMax, PREMIOS, PREMIO_ORO, MADERA_MONTE, type Trocable,
 } from '@pleamar/shared/rules';
 import { isLowTide, tideCalendar, RECURSOS, type ResourceNode } from '@pleamar/shared/world';
 import { ICON } from './icons';
@@ -563,10 +563,12 @@ class UI {
 
     // feria
     const principal = s.cove.recurso;
-    const dar = this.trade.dar ?? principal;
+    const dar = this.trade.dar && TROCABLES_DAR.includes(this.trade.dar) ? this.trade.dar : principal;
     const recibir = this.trade.recibir === dar ? (dar === 'madera' ? 'piedra' : 'madera') : this.trade.recibir;
-    const tasa = truequeTasa(dar, principal);
-    const opts = (sel: Trocable) => TROCABLES.map((t) => `<option value="${t}" ${t === sel ? 'selected' : ''}>${nombre(t)} (${r[t]})</option>`).join('');
+    const tasa = truequeTasa(dar, recibir, principal);
+    const opts = (sel: Trocable, list: Trocable[]) => list.map((t) => `<option value="${t}" ${t === sel ? 'selected' : ''}>${nombre(t)} (${r[t]})</option>`).join('');
+    const feria = s.feria ?? { max: feriaMax(p.fogon), usado: 0 };
+    const feriaQueda = Math.max(0, feria.max - feria.usado);
 
     this.show('colonies', `
       <h2>Colonias y barcas</h2>
@@ -587,14 +589,18 @@ class UI {
         ${faltaFundar.length && usadas < maxCol ? `<br><span class="need">Te falta: ${faltaFundar.join(', ')}.</span>` : ''}</p>
       ${sites}
       <h3>Feria: trueque</h3>
-      <p class="muted">Cambia lo que te sobra por lo que te falta. Lo que produce tu caleta (${principal}) se paga mejor: <b>10 dan 8</b>. Lo demás: 10 dan 5.</p>
+      <p class="muted">Para salir de un apuro: cambia lo que te sobra por lo que te falta. Cada cosa vale según lo que cuesta juntarla
+        (el cobre vale el doble que la piedra o la sal, la madera un cuarto más) y los mercaderes se quedan con una comisión:
+        20% si das ${principal}, lo que produce tu caleta, y 50% si das otra cosa. Los víveres se compran, pero no se venden.
+        <b>Ir a buscar siempre rinde más que cambiar.</b></p>
+      <p class="small">Hoy la feria te acepta <b>${feriaQueda}</b> más, de ${feria.max} al día (crece con el Fogón).</p>
       <div class="barter">
         <label>Doy <input type="number" id="t-n" min="10" step="10" value="${this.trade.n}"></label>
-        <select id="t-dar">${opts(dar)}</select>
+        <select id="t-dar">${opts(dar, TROCABLES_DAR)}</select>
         <label>por</label>
-        <select id="t-rec">${opts(recibir)}</select>
+        <select id="t-rec">${opts(recibir, TROCABLES)}</select>
         <output id="t-out">→ recibes ${Math.floor(this.trade.n * tasa)}</output>
-        <button id="t-go">Cambiar</button>
+        <button id="t-go" ${feriaQueda < 10 ? 'disabled' : ''}>Cambiar</button>
       </div>`);
 
     this.panel.querySelectorAll<HTMLButtonElement>('[data-ship]').forEach((b) => {
@@ -620,7 +626,7 @@ class UI {
       this.trade.dar = q<HTMLSelectElement>('#t-dar').value as Trocable;
       this.trade.recibir = q<HTMLSelectElement>('#t-rec').value as Trocable;
       q<HTMLOutputElement>('#t-out').textContent = this.trade.dar === this.trade.recibir ? 'elige otra cosa'
-        : `→ recibes ${Math.floor(this.trade.n * truequeTasa(this.trade.dar, principal))}`;
+        : `→ recibes ${Math.floor(this.trade.n * truequeTasa(this.trade.dar, this.trade.recibir, principal))}`;
     };
     q<HTMLInputElement>('#t-n').oninput = upd;
     q<HTMLSelectElement>('#t-dar').onchange = upd;
@@ -628,7 +634,7 @@ class UI {
     q<HTMLButtonElement>('#t-go').onclick = () => {
       upd();
       const t = this.trade;
-      const recibe = Math.floor(t.n * truequeTasa(t.dar!, principal));
+      const recibe = Math.floor(t.n * truequeTasa(t.dar!, t.recibir, principal));
       this.act(() => api.barter(t.dar!, t.n, t.recibir), `Cambiaste ${t.n} de ${nombre(t.dar!)} por ${recibe} de ${nombre(t.recibir)}.`);
     };
   }

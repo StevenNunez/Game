@@ -91,7 +91,8 @@ export const DESTINOS: Destino[] = ['viveres', 'madera', 'sal', 'piedra', 'cobre
 // Escaso y nadie lo puede robar. Sirve para obras de nivel 4 o más,
 // mercenarios y el mercader.
 export const MERCENARIOS_POR_ORO = 2;
-export const MERCADER_ORO: Record<'viveres' | 'piedra' | 'sal' | 'cobre', number> = { viveres: 40, piedra: 30, sal: 30, cobre: 30 };
+// 1 oro son ~2,5 horas de una persona lavando: el mercader da menos de lo que esa persona juntaría yendo a buscarlo.
+export const MERCADER_ORO: Record<'viveres' | 'piedra' | 'sal' | 'cobre', number> = { viveres: 40, piedra: 25, sal: 25, cobre: 15 };
 export const ORO_RESTOS = 3;
 /** Minutos de ida y vuelta. Con pleamar las quebradas se inundan y el cobre tarda el doble. */
 export const expedicionMin = (d: Destino, low: boolean) => EXPEDICION[d].min * (d === 'cobre' && !low ? 2 : 1);
@@ -150,8 +151,18 @@ export function coloniaMejora(lvl: number) {
 // ---------- Trueque ----------
 export type Trocable = 'piedra' | 'sal' | 'cobre' | 'madera' | 'viveres';
 export const TROCABLES: Trocable[] = ['piedra', 'sal', 'cobre', 'madera', 'viveres'];
-/** De cada 10 que das recibes 8 si es el recurso de tu caleta, 5 si no. */
-export const truequeTasa = (dar: Trocable, principal: Recurso) => (dar === principal ? 0.8 : 0.5);
+/** Lo que se puede dar en la feria: los víveres no (se comen, no se cambian). */
+export const TROCABLES_DAR: Trocable[] = ['piedra', 'sal', 'cobre', 'madera'];
+/** Valor de cada recurso según lo que cuesta juntarlo. El cobre es lo más difícil. */
+export const VALOR: Record<Trocable, number> = { piedra: 1, sal: 1, madera: 1.25, cobre: 2, viveres: 0.5 };
+/** Cuánto recibes por cada 1 que das: según el valor de cada cosa, con 20% de comisión
+ *  si das lo que produce tu caleta y 50% si das otra cosa. Nunca conviene más que ir a buscarlo. */
+export const truequeTasa = (dar: Trocable, recibir: Trocable, principal: Recurso) =>
+  (VALOR[dar] / VALOR[recibir]) * (dar === principal ? 0.8 : 0.5);
+/** Lo que la feria acepta por día, según el Fogón. */
+export const feriaMax = (fogon: number) => 300 * Math.max(1, fogon);
+/** Lo que una caleta puede recibir de su cofradía por día, según su Fogón. */
+export const envioMax = (fogon: number) => 200 * Math.max(1, fogon);
 
 // ---------- Temporadas ----------
 export const PREMIOS = ['Señor de la Pleamar', 'Capitán de la Costa', 'Vigía de Honor'];
