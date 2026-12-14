@@ -16,7 +16,7 @@ export function duration(ms: number): string {
   const s = Math.ceil(ms / 1000);
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
   if (d > 0) return `${d} d ${h} h`;
-  if (h > 0) return `${h} h ${m} min`;
+  if (h > 0) return m ? `${h} h ${m} min` : `${h} h`;
   if (m > 0) return `${m} min`;
   return `${s} s`;
 }

@@ -11,8 +11,9 @@ import { isLowTide, tideCalendar, RECURSOS, type ResourceNode } from '@pleamar/s
 import { ICON } from './icons';
 import { el, esc, root, duration, dateTime } from './dom';
 import { nav } from '../lib/nav';
+import { falta, irABuscar, proximaObra, nombreEdificio, guideHtml } from './guide';
 
-type PanelKind = 'port' | 'cove' | 'chronicle' | 'tide' | 'building' | 'world' | 'home' | 'expeditions' | 'lairs' | 'lair' | null;
+type PanelKind = 'port' | 'cove' | 'chronicle' | 'tide' | 'building' | 'world' | 'home' | 'expeditions' | 'lairs' | 'lair' | 'guide' | null;
 
 class UI {
   onCollect: () => void = () => {};
@@ -26,6 +27,9 @@ class UI {
   private openKind: Edificio = 'almacen';
   private openLairId = 0;
   private expCount: Partial<Record<Destino, number>> = {};
+  private expFocus: Destino | null = null;
+  private guideShown = false;
+  private pendingGuide = false;
   private nav!: HTMLElement;
   private alerts!: HTMLElement;
   private lastHud = '';
@@ -50,8 +54,19 @@ class UI {
       const k = a.dataset.open as PanelKind;
       if (k === 'world') { this.close(); nav.showWorld(); return; }
       if (k === 'home') { this.close(); nav.showPort(); return; }
+      if (k === 'expeditions' && a.dataset.dest) {
+        // viene de «ir a buscar»: dejar elegido el destino y la gente
+        const d = a.dataset.dest as Destino;
+        this.expFocus = d;
+        this.expCount[d] = Number(a.dataset.n) || 1;
+        this.openExpeditions();
+        this.panel.querySelector('.exp-card.focus')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        return;
+      }
+      if (k === 'building' && a.dataset.b) { this.openBuilding(a.dataset.b as Edificio); return; }
       if (k === this.open) this.close();
       else if (k === 'port') this.openPort();
+      else if (k === 'guide') this.openGuide();
       else if (k === 'chronicle') this.openChronicle();
       else if (k === 'tide') this.openTide();
       else if (k === 'expeditions') this.openExpeditions();
@@ -74,6 +89,7 @@ class UI {
       if (this.open === 'expeditions') this.renderExpeditions();
       if (this.open === 'lairs') this.renderLairs();
       if (this.open === 'lair') this.renderLair();
+      if (this.open === 'guide') this.renderGuide();
     });
     nav.on(() => { this.renderHud(); if (nav.view === 'port') this.setNearNode(null); });
     setInterval(() => { this.renderHud(); this.tickCountdowns(); this.checkDue(); }, 1000);
@@ -84,6 +100,15 @@ class UI {
   private renderHud() {
     const s = store.state;
     if (!s) return;
+    // la primera vez que alguien entra, la guía se abre sola
+    if (!this.guideShown && s.port) {
+      this.guideShown = true;
+      if (!localStorage.getItem('thelive.guia')) {
+        localStorage.setItem('thelive.guia', '1');
+        // si está abierta la crónica de bienvenida, la guía sale al cerrarla
+        setTimeout(() => { if (this.open) this.pendingGuide = true; else this.openGuide(); }, 1200);
+      }
+    }
     const r = store.resources();
     const now = store.serverNow();
     const low = isLowTide(now);
@@ -118,16 +143,17 @@ class UI {
     }
     if (s.incoming.length) items.push(`<button class="alert-item" data-open="port">⚠ Una partida enemiga viene hacia tu caleta</button>`);
     const tip = this.tip(r);
-    if (tip && !items.length) items.push(`<button class="tip" data-open="${tip.open}">${tip.text} <span>${tip.cta} ›</span></button>`);
+    if (tip && !items.length) items.push(`<button class="tip" ${tip.attrs ?? `data-open="${tip.open}"`}>${tip.text} <span>${tip.cta} ›</span></button>`);
     const alerts = items.join('');
     if (this.alerts.innerHTML !== alerts) this.alerts.innerHTML = alerts;
 
     const navHtml = `
-      ${nav.view === 'port' ? `<button data-open="world">${ICON.mundo}<span>Mundo</span></button>` : `<button data-open="home">${ICON.puerto}<span>Mi puerto</span></button>`}
-      <button data-open="expeditions" class="${this.open === 'expeditions' ? 'on' : ''}">${ICON.expedicion}<span>Expediciones</span>${s.expeditions.length ? `<i>${s.expeditions.length}</i>` : ''}</button>
-      <button data-open="lairs" class="${this.open === 'lairs' || this.open === 'lair' ? 'on' : ''}">${ICON.guarida}<span>Guaridas</span>${s.pirates.length ? '<i class="red">!</i>' : ''}</button>
-      <button data-open="chronicle" class="${this.open === 'chronicle' ? 'on' : ''}">${ICON.cronica}<span>Crónica</span>${s.unread ? `<i>${s.unread}</i>` : ''}</button>
-      <button data-open="port" class="${this.open === 'port' ? 'on' : ''}">${ICON.gestion}<span>Gestión</span></button>`;
+      ${nav.view === 'port' ? `<button data-open="world" title="Mundo">${ICON.mundo}<span>Mundo</span></button>` : `<button data-open="home" title="Mi puerto">${ICON.puerto}<span>Mi puerto</span></button>`}
+      <button data-open="expeditions" class="${this.open === 'expeditions' ? 'on' : ''}" title="Expediciones">${ICON.expedicion}<span>Expediciones</span>${s.expeditions.length ? `<i>${s.expeditions.length}</i>` : ''}</button>
+      <button data-open="lairs" class="${this.open === 'lairs' || this.open === 'lair' ? 'on' : ''}" title="Guaridas">${ICON.guarida}<span>Guaridas</span>${s.pirates.length ? '<i class="red">!</i>' : ''}</button>
+      <button data-open="chronicle" class="${this.open === 'chronicle' ? 'on' : ''}" title="Crónica">${ICON.cronica}<span>Crónica</span>${s.unread ? `<i>${s.unread}</i>` : ''}</button>
+      <button data-open="port" class="${this.open === 'port' ? 'on' : ''}" title="Gestión">${ICON.gestion}<span>Gestión</span></button>
+      <button data-open="guide" class="${this.open === 'guide' ? 'on' : ''}" title="Guía">${ICON.guia}<span>Guía</span></button>`;
     if (this.nav.innerHTML !== navHtml) this.nav.innerHTML = navHtml;
   }
 
@@ -146,14 +172,26 @@ class UI {
   }
 
   /** Qué conviene hacer ahora: una sola sugerencia, la más urgente. */
-  private tip(r: ReturnType<typeof store.resources>): { text: string; cta: string; open: string } | null {
+  private tip(r: ReturnType<typeof store.resources>): { text: string; cta: string; open: string; attrs?: string } | null {
     const s = store.state!;
     const outs = s.expeditions.filter((e) => e.kind === 'recoleccion').length;
     const free = r.gente - GENTE_EN_CASA;
     if (r.hambre) return { text: 'Se acabaron los víveres: todo rinde a la mitad.', cta: 'Abastecer', open: 'expeditions' };
     if (r.horas < 8) return { text: `Los víveres alcanzan para ${duration(r.horas * 3600e3)}.`, cta: 'Mandar a pescar', open: 'expeditions' };
+    if (!s.queue.some((q) => q.kind === 'edificio')) {
+      // los obreros están libres: decir qué obra sigue y qué falta para pagarla
+      const o = proximaObra(s, r);
+      if (o && !o.falta) return { text: `Los obreros están libres: ya puedes subir ${nombreEdificio(s, o.b)} a nivel ${o.level}.`, cta: 'Construir', open: 'building', attrs: `data-open="building" data-b="${o.b}"` };
+      if (o?.falta) {
+        const go = o.falta.dest && outs < EXPEDICIONES_MAX;
+        return {
+          text: `Para subir ${nombreEdificio(s, o.b)} a nivel ${o.level} te faltan ${o.falta.lista}.`,
+          cta: o.falta.noCabe ? 'Subir el almacén' : go ? 'Ir a buscar' : 'Ver la guía', open: 'guide',
+          attrs: o.falta.noCabe || go ? irABuscar(o.falta) : 'data-open="guide"',
+        };
+      }
+    }
     if (free >= 3 && outs < EXPEDICIONES_MAX) return { text: `${free} personas sin tarea en la caleta.`, cta: 'Mandar de expedición', open: 'expeditions' };
-    if (!s.queue.some((q) => q.kind === 'edificio')) return { text: 'Los obreros están libres.', cta: 'Construir', open: 'port' };
     return null;
   }
 
@@ -189,7 +227,9 @@ class UI {
   }
 
   close() {
+    if (this.pendingGuide) { this.pendingGuide = false; this.openGuide(); return; }
     this.open = null;
+    this.expFocus = null;
     this.panel.classList.add('hidden');
     this.alerts.classList.remove('under');
     this.renderHud();
@@ -216,6 +256,10 @@ class UI {
     }
   }
 
+  // ---------- Guía ----------
+  openGuide() { this.open = 'guide'; this.renderGuide(); }
+  private renderGuide() { this.show('guide', guideHtml(store.state!, store.resources())); }
+
   // ---------- Mi puerto ----------
   openPort() { this.open = 'port'; this.renderPort(); }
 
@@ -235,11 +279,13 @@ class UI {
       if (next > MAX_LEVEL) return `<div class="row"><div><b>${name}</b> nivel ${lvl}<small>${info.desc}</small></div><span>máximo</span></div>`;
       const c = buildCost(b, next);
       const can = r.piedra >= c.piedra && r.sal >= c.sal && r.cobre >= c.cobre && r.oro >= c.oro;
+      const f = can ? null : falta(s, r, c);
       return `<div class="row">
         <div><b>${name}</b> nivel ${lvl}${b === 'muralla' && p.muralla_danada ? ' <em class="bad">dañada</em>' : ''}
           <small>${info.desc}</small>
-          <small class="cost">Nivel ${next}: ${c.piedra} piedra · ${c.sal} sal · ${c.cobre} cobre${c.oro ? ` · <span class="${r.oro >= c.oro ? 'gold' : 'bad'}">${c.oro} oro</span>` : ''} · ${duration(c.secs * 1000)}</small></div>
-        <button data-build="${b}" ${can ? '' : 'disabled'}>Construir</button>
+          <small class="cost">Nivel ${next}: ${c.piedra} piedra · ${c.sal} sal · ${c.cobre} cobre${c.oro ? ` · <span class="${r.oro >= c.oro ? 'gold' : 'bad'}">${c.oro} oro</span>` : ''} · ${duration(c.secs * 1000)}</small>
+          ${f ? `<small class="need">Faltan ${f.lista}${f.noCabe ? ' · no cabe en el almacén' : ''}</small>` : ''}</div>
+        ${can ? `<button data-build="${b}">Construir</button>` : f ? `<button class="ghost" ${irABuscar(f)}>${f.noCabe ? 'Almacén' : 'Ir a buscar'}</button>` : `<button disabled>Construir</button>`}
       </div>`;
     }).join('');
 
@@ -345,12 +391,14 @@ class UI {
       const cost = (['piedra', 'sal', 'cobre', 'oro'] as const).filter((k) => c[k] > 0)
         .map((k) => `<span class="${r[k] >= c[k] ? (k === 'oro' ? 'gold' : '') : 'bad'}">${c[k]} ${k}</span>`).join(' · ');
       const can = r.piedra >= c.piedra && r.sal >= c.sal && r.cobre >= c.cobre && r.oro >= c.oro && !queueFull;
+      const f = falta(s, r, c);
       build = `
         <h3>${lvl + mine.length === 0 ? 'Construir' : `Mejorar a nivel ${next}`}</h3>
         <p>${this.effect(kind, next)}</p>
         <p class="cost-line">Costo: ${cost}<br><span class="muted">Tiempo: ${duration(c.secs * 1000)}${mine.length ? ' (después de lo que ya está en cola)' : ''}</span></p>
-        <button id="b-build" class="primary-wide" ${can ? '' : 'disabled'}>${lvl + mine.length === 0 ? 'Construir' : 'Mejorar'}</button>
-        ${c.oro && r.oro < c.oro ? `<p class="muted small">Desde el nivel 4 las obras piden oro. Se consigue lavándolo en las quebradas (bajamar), en los restos de barcos de las islas y en los escondites de las guaridas.</p>` : ''}
+        ${f ? `<div class="need-box"><p>Te faltan <b>${f.lista}</b>. ${f.consejo}</p>
+          <button class="primary-wide" ${irABuscar(f)}>${f.noCabe ? 'Ver el almacén' : f.dest ? 'Ir a buscarlo' : 'Ver guaridas'}</button></div>`
+        : `<button id="b-build" class="primary-wide" ${can ? '' : 'disabled'}>${lvl + mine.length === 0 ? 'Construir' : 'Mejorar'}</button>`}
         ${queueFull ? '<p class="muted">La cola de obras está llena (3 como máximo).</p>' : ''}`;
     }
     let extra = '';
@@ -472,7 +520,7 @@ class UI {
       this.expCount[d] = n;
       const mins = expedicionMin(d, low);
       const nombre = d === 'viveres' ? 'víveres' : d;
-      return `<div class="exp-card">
+      return `<div class="exp-card${this.expFocus === d ? ' focus' : ''}">
         <div class="exp-head">${ICON[d]}<div><b>${x.nombre}</b><small>${mins} min ida y vuelta · ${d === 'oro' ? 'con suerte 1 de oro por persona · solo en bajamar' : `${x.porPersona} de ${nombre} por persona`}${d === 'cobre' && !low ? ' · con pleamar tarda el doble' : ''}</small></div></div>
         <div class="exp-actions">
           <div class="stepper"><button data-step="${d}" data-d="-1" ${n <= 1 ? 'disabled' : ''} aria-label="Menos">−</button><output>${n}</output><button data-step="${d}" data-d="1" ${n >= avail ? 'disabled' : ''} aria-label="Más">+</button></div>
@@ -518,6 +566,8 @@ class UI {
       b.onclick = () => {
         const d = b.dataset.send as Destino;
         const n = this.expCount[d] ?? 1;
+        this.expFocus = null;
+        localStorage.setItem('thelive.exp', '1');
         this.act(() => api.sendExpedition(d, n), `${n} de los tuyos salieron a ${EXPEDICION[d].verbo}.`);
       };
     });

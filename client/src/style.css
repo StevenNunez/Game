@@ -203,3 +203,35 @@ button.primary-wide { width: 100%; padding: 10px; font-size: 16px; }
   .alert-item, .tip { font-size: 12.5px; padding: 5px 10px; }
 }
 .row > span { white-space: nowrap; }
+
+/* ---------- Guía y «lo que falta» ---------- */
+.need { display: block; color: #e8b36a; }
+.need-box { background: rgba(217,162,58,0.1); border-left: 3px solid #d9a23a; border-radius: 6px; padding: 8px 10px; margin: 8px 0; }
+.need-box p { margin: 0 0 8px; }
+button.ghost { background: transparent; border: 1px solid #d9a23a; color: #f0c27a; white-space: nowrap; }
+.exp-card.focus { border-color: #d9a23a; box-shadow: 0 0 0 2px rgba(217,162,58,0.35); }
+.metas { list-style: none; padding: 0; margin: 6px 0; }
+.metas li { display: flex; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); color: var(--muted); }
+.metas li.done { color: #9fc79f; }
+.metas li.done b { font-weight: normal; text-decoration: line-through; text-decoration-color: rgba(159,199,159,0.5); }
+.metas li.now { color: var(--ink); }
+.metas li small { display: block; color: var(--muted); }
+.metas .check { flex: 0 0 18px; text-align: center; color: var(--gold); font-weight: bold; }
+.howto { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.howto > div { display: flex; gap: 8px; align-items: flex-start; background: rgba(255,255,255,0.04); border-radius: 8px; padding: 8px; }
+.howto svg { flex: 0 0 26px; width: 26px; height: 26px; }
+.howto p { margin: 0; } .howto small { display: block; color: var(--muted); }
+.panel details { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin: 6px 0; }
+.panel summary { cursor: pointer; }
+table.levels { width: 100%; border-collapse: collapse; font-size: 13px; margin: 4px 0; }
+table.levels th, table.levels td { text-align: right; padding: 2px 4px; }
+table.levels th:first-child, table.levels td:first-child { text-align: left; }
+table.levels th svg { width: 16px; height: 16px; vertical-align: middle; }
+table.levels tr.past { color: var(--muted); opacity: 0.6; }
+table.levels tr.next { background: rgba(217,162,58,0.15); font-weight: bold; }
+.gold { color: #f2c94c; }
+/* entre tablet y pantalla grande la barra va solo con íconos para no tapar la marea */
+@media (min-width: 1101px) and (max-width: 1440px) {
+  .nav button span { display: none; }
+  .nav button { padding: 7px 9px; }
+}

@@ -2,6 +2,7 @@
 const svg = (body: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
 
 export const ICON = {
+  guia: svg('<path d="M4 5c3-1 6-1 8 1v13c-2-2-5-2-8-1z" fill="#f1e6c8"/><path d="M20 5c-3-1-6-1-8 1v13c2-2 5-2 8-1z" fill="#d9cba6"/><path d="M14 9h4M14 12h4" stroke="#8a6a1c" stroke-width="1.2"/>'),
   oro: svg('<ellipse cx="12" cy="16" rx="8" ry="4" fill="#8a6a1c"/><path d="M6 15l2-5 4-2 4 2 2 5-6 2z" fill="#f2c94c"/><path d="M8 10l4-2 2 3-4 2z" fill="#fff1b0"/>'),
   piedra: svg('<path d="M4 17l2-7 6-4 6 3 2 8z" fill="#bdb3a1"/><path d="M6 10l6-4 2 5-5 2z" fill="#ddd5c6"/>'),
   sal: svg('<path d="M4 18l8-11 8 11z" fill="#f4f1ea"/><path d="M12 7l3 11H9z" fill="#d9d4c8"/>'),

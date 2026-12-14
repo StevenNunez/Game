@@ -1,0 +1,186 @@
+// Guía del jugador: qué falta para la próxima obra, metas y tabla de niveles.
+import { store } from '../lib/store';
+import type { GameState } from '../lib/api';
+import {
+  EDIFICIOS, EDIFICIO_INFO, buildCost, MAX_LEVEL, produccion, EXPEDICION, GENTE_EN_CASA, expedicionMin,
+  type Edificio, type Destino,
+} from '@pleamar/shared/rules';
+import { isLowTide, tideCalendar } from '@pleamar/shared/world';
+import { duration, esc } from './dom';
+import { ICON } from './icons';
+
+type Res = ReturnType<typeof store.resources>;
+type Costo = { piedra: number; sal: number; cobre: number; oro: number };
+type Clave = 'piedra' | 'sal' | 'cobre' | 'oro';
+const RES = ['piedra', 'sal', 'cobre'] as const;
+
+export interface Falta {
+  items: { k: Clave; n: number }[];
+  /** la obra pide más de lo que cabe en el almacén */
+  noCabe: boolean;
+  /** expedición sugerida para juntar lo que más demora */
+  dest?: Destino;
+  people?: number;
+  /** cuánto falta, en palabras: «120 piedra y 5 oro» */
+  lista: string;
+  /** qué hacer, en una frase */
+  consejo: string;
+}
+
+export function nombreEdificio(s: GameState, b: Edificio) {
+  return b === 'explotacion'
+    ? ({ piedra: 'la Cantera', sal: 'las Salinas', cobre: 'la Mina de cobre' } as const)[s.cove.recurso]
+    : `${b === 'muralla' ? 'la' : 'el'} ${EDIFICIO_INFO[b].nombre}`;
+}
+
+const y = (xs: string[]) => xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`;
+
+/** Lo que falta para pagar un costo, y cómo conseguirlo más rápido. Null si alcanza. */
+export function falta(s: GameState, r: Res, c: Costo): Falta | null {
+  const items: Falta['items'] = [];
+  let peor: { k: (typeof RES)[number]; n: number; eta: number } | null = null;
+  for (const k of RES) {
+    if (c[k] <= r[k]) continue;
+    const n = Math.ceil(c[k] - r[k]);
+    items.push({ k, n });
+    const rate = produccion(s.cove.recurso, k, s.port.explotacion) * (r.hambre ? 0.5 : 1);
+    const eta = (n / rate) * 3600e3;
+    if (!peor || eta > peor.eta) peor = { k, n, eta };
+  }
+  if (c.oro > r.oro) items.push({ k: 'oro', n: c.oro - r.oro });
+  const noCabe = RES.some((k) => c[k] > r.cap);
+  if (!items.length && !noCabe) return null;
+
+  const lista = y(items.map((i) => `${i.n} ${i.k}`));
+  const libres = Math.max(0, r.gente - GENTE_EN_CASA);
+  const low = isLowTide(store.serverNow());
+  const f: Falta = { items, noCabe, lista, consejo: '' };
+  const partes: string[] = [];
+  if (noCabe) {
+    partes.push(`No cabe en tu almacén (guarda ${r.cap} de cada cosa): sube el Almacén primero.`);
+  } else if (peor) {
+    const x = EXPEDICION[peor.k];
+    const people = Math.min(libres, Math.ceil(peor.n / x.porPersona));
+    if (people > 0) {
+      f.dest = peor.k; f.people = people;
+      partes.push(`Manda ${people} a ${x.verbo}: vuelven en ${expedicionMin(peor.k, low)} min con ${people * x.porPersona}.`);
+    }
+    partes.push(`Sola, tu caleta lo junta en ${duration(peor.eta)}.`);
+  }
+  if (c.oro > r.oro) {
+    if (!f.dest && low && libres > 0) {
+      f.dest = 'oro'; f.people = Math.min(libres, c.oro - r.oro);
+      partes.push('Hay bajamar: manda gente a lavar oro en las quebradas.');
+    } else {
+      const now = store.serverNow();
+      const baja = low ? '' : ` La próxima bajamar llega en ${duration(tideCalendar(now, 1)[0].at - now)}.`;
+      partes.push(`El oro se lava en las quebradas con bajamar, sale de los restos de barcos y de los escondites de las guaridas.${baja}`);
+    }
+  }
+  f.consejo = partes.join(' ');
+  return f;
+}
+
+/** Atributos para un botón que abre las expediciones con el destino ya elegido. */
+export const irABuscar = (f: Falta) =>
+  f.dest ? `data-open="expeditions" data-dest="${f.dest}" data-n="${f.people ?? 1}"` : f.noCabe ? 'data-open="building" data-b="almacen"' : 'data-open="lairs"';
+
+/** La próxima obra que conviene: la más barata de las que quedan (la explotación pesa un poco menos). */
+export function proximaObra(s: GameState, r: Res) {
+  let best: { b: Edificio; level: number; c: ReturnType<typeof buildCost>; score: number } | null = null;
+  for (const b of EDIFICIOS) {
+    const level = s.port[b] + s.queue.filter((q) => q.building === b).length + 1;
+    if (level > MAX_LEVEL) continue;
+    const c = buildCost(b, level);
+    let score = c.piedra + c.sal + c.cobre + c.oro * 30;
+    if (b === 'explotacion') score *= 0.8;
+    if (RES.some((k) => c[k] > r.cap)) score *= 3; // primero el almacén
+    if (!best || score < best.score) best = { b, level, c, score };
+  }
+  if (!best) return null;
+  return { ...best, falta: falta(s, r, best.c) };
+}
+
+// ---------- Metas ----------
+interface Meta { text: string; how: string; done: boolean }
+
+export function metas(s: GameState): Meta[] {
+  const p = s.port;
+  const all = (n: number) => EDIFICIOS.every((b) => p[b] >= n);
+  const fuera = s.expeditions.length > 0 || localStorage.getItem('thelive.exp') === '1';
+  return [
+    { text: 'Mejora tu explotación a nivel 2', how: 'Produce más de tu recurso principal y hace sitio para más gente.', done: p.explotacion >= 2 },
+    { text: 'Manda tu primera expedición', how: 'En Expediciones: elige a cuántos mandas y a qué. Vuelven con la carga.', done: fuera },
+    { text: 'Almacén a nivel 2', how: 'Guarda más y protege una parte en la bodega, donde nadie la puede saquear.', done: p.almacen >= 2 },
+    { text: 'Campamento a nivel 2 y 10 guerreros', how: 'Los guerreros defienden la caleta de piratas y vecinos, y atacan guaridas.', done: p.campamento >= 2 && p.guerreros >= 10 },
+    { text: 'Muralla a nivel 2', how: 'Cada nivel suma 15% a la defensa.', done: p.muralla >= 2 },
+    { text: 'Junta 15 de oro', how: 'Las obras de nivel 4 piden oro: lávalo en bajamar, busca restos de barcos o asalta una guarida.', done: Number(p.oro) >= 15 || EDIFICIOS.some((b) => p[b] >= 4) },
+    { text: 'Primera obra de nivel 4', how: 'Desde aquí cada nivel pide oro (5 por nivel sobre el 3).', done: EDIFICIOS.some((b) => p[b] >= 4) },
+    { text: 'Explotación a nivel 5', how: 'Tu caleta produce 100 por hora de su recurso.', done: p.explotacion >= 5 },
+    { text: 'Todos los edificios a nivel 5', how: 'Una caleta firme: aguanta a los piratas y crece sola.', done: all(5) },
+    { text: 'Explotación a nivel 10', how: 'El máximo: 200 por hora.', done: p.explotacion >= 10 },
+    { text: 'Caleta completa: todo a nivel 10', how: 'La meta final del prototipo.', done: all(MAX_LEVEL) },
+  ];
+}
+
+// ---------- La guía completa ----------
+export function guideHtml(s: GameState, r: Res): string {
+  const ms = metas(s);
+  const hechas = ms.filter((m) => m.done).length;
+  const actual = ms.findIndex((m) => !m.done);
+  const metasHtml = ms.map((m, i) => `<li class="${m.done ? 'done' : i === actual ? 'now' : ''}">
+      <span class="check">${m.done ? '✓' : i === actual ? '›' : ''}</span>
+      <div><b>${esc(m.text)}</b>${i === actual ? `<small>${esc(m.how)}</small>` : ''}</div></li>`).join('');
+
+  const obra = proximaObra(s, r);
+  let paso = '';
+  if (obra) {
+    const nombre = nombreEdificio(s, obra.b);
+    paso = obra.falta
+      ? `<p>Para subir <b>${nombre}</b> a nivel ${obra.level} te faltan <b>${obra.falta.lista}</b>. ${obra.falta.consejo}</p>
+         <button class="primary-wide" ${irABuscar(obra.falta)}>${obra.falta.noCabe ? 'Ver el almacén' : obra.falta.dest ? 'Ir a buscarlo' : 'Ver guaridas'}</button>`
+      : `<p>Ya puedes subir <b>${nombre}</b> a nivel ${obra.level}.</p>
+         <button class="primary-wide" data-open="building" data-b="${obra.b}">Construir</button>`;
+  }
+
+  // tabla de niveles por edificio
+  let quedan = 0;
+  const tablas = EDIFICIOS.map((b) => {
+    const lvl = s.port[b];
+    const rows = Array.from({ length: MAX_LEVEL }, (_, i) => i + 1).map((n) => {
+      const c = buildCost(b, n);
+      if (n > lvl) quedan += c.secs;
+      return `<tr class="${n <= lvl ? 'past' : n === lvl + 1 ? 'next' : ''}"><td>${n}</td><td>${c.piedra}</td><td>${c.sal}</td><td>${c.cobre}</td><td class="gold">${c.oro || ''}</td><td>${duration(c.secs * 1000)}</td></tr>`;
+    }).join('');
+    return `<details><summary><b>${EDIFICIO_INFO[b].nombre}</b> · nivel ${lvl} de ${MAX_LEVEL}</summary>
+      <p class="muted small">${esc(EDIFICIO_INFO[b].desc)}</p>
+      <table class="levels"><thead><tr><th>Nv</th><th>${ICON.piedra}</th><th>${ICON.sal}</th><th>${ICON.cobre}</th><th>${ICON.oro}</th><th>Tiempo</th></tr></thead><tbody>${rows}</tbody></table></details>`;
+  }).join('');
+
+  const hacer: [string, string, string][] = [
+    [ICON.gestion, 'Construir', 'Toca un edificio en tu puerto, o abre Gestión. Las obras van de a una (hasta 3 en cola) y siguen aunque cierres el juego.'],
+    [ICON.expedicion, 'Expediciones', 'Manda gente a pescar, raspar sal, cortar piedra, buscar cobre o lavar oro. Vuelven con carga según cuántos fueron.'],
+    [ICON.viveres, 'Abastecer', 'La gente y los guerreros comen. Sin víveres hay hambre y todo rinde a la mitad. Pesca o sala pescado.'],
+    [ICON.oro, 'Oro', 'Escaso y no se puede robar. Lo piden las obras de nivel 4 o más; también paga mercenarios y al mercader.'],
+    [ICON.mundo, 'Mundo y mareas', 'Camina por la costa. Con bajamar aparecen vetas y restos de barcos para recoger, y se cruzan las quebradas.'],
+    [ICON.guarida, 'Guaridas', 'Piratas y forajidos salen a asaltar (el vigía avisa 45 min antes). Atácalos en su guarida y llévate su escondite.'],
+    [ICON.guerreros, 'Vecinos', 'Puedes asaltar otras caletas cercanas. En Gestión dejas órdenes para defenderte aunque no estés.'],
+    [ICON.cronica, 'Crónica', 'Todo lo que pasó mientras no estabas, contado como historia.'],
+  ];
+
+  return `
+    <h2>Guía</h2>
+    <h3>Tu siguiente paso</h3>
+    ${paso || '<p>Tu caleta está completa. ¡Bien hecho!</p>'}
+    <h3>Metas <small class="muted">${hechas} de ${ms.length}</small></h3>
+    <ol class="metas">${metasHtml}</ol>
+    <h3>Qué puedes hacer</h3>
+    <div class="howto">${hacer.map(([i, t, d]) => `<div>${i}<p><b>${t}</b><small>${d}</small></p></div>`).join('')}</div>
+    <h3>Edificios y niveles</h3>
+    <p class="muted">Hay 4 edificios y cada uno llega hasta el nivel ${MAX_LEVEL}. Cada nivel cuesta 1,7 veces más que el anterior y tarda el doble; desde el nivel 4 piden oro.
+      Te quedan <b>${duration(quedan * 1000)}</b> de obras para completar la caleta.</p>
+    ${tablas}
+    <h3>¿Hay un final?</h3>
+    <p class="muted">No hay tiempo límite ni temporadas: el mundo sigue mientras juegues, y la producción corre aunque no estés.
+      Si pasas 14 días sin entrar tu caleta se duerme: nadie la puede asaltar, pero tampoco le llegan piratas.</p>`;
+}

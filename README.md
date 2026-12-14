@@ -16,6 +16,7 @@ La pregunta que este prototipo quiere responder: **¿la gente vuelve a leer su c
 - **Expediciones**: mandar gente a pescar, raspar sal, cortar piedra o buscar cobre; vuelven con carga según cuántos fueron (máximo 3 afuera a la vez).
 - **Piratas y forajidos** en cuatro guaridas: de vez en cuando salen a asaltar una caleta (el vigía avisa 45 minutos antes) y se les puede atacar en su guarida para quedarse con su escondite.
 - **Oro**, escaso: se lava en las quebradas solo con bajamar, sale de restos de barcos y de los escondites de las guaridas. Hace falta para construir desde el nivel 4, paga mercenarios (1 oro = 2 guerreros) y compra víveres o materiales al mercader. Nadie te lo puede robar.
+- **Guía** dentro del juego: tu siguiente paso, 11 metas, qué se puede hacer y la tabla de niveles de cada edificio (hasta el 10). Si te falta algo para una obra, el aviso dice cuánto y lleva a la expedición que lo trae, con la gente ya elegida.
 - **Pantalla para celular**: barra de navegación abajo (o al costado en horizontal), paneles como hoja inferior y un consejo con lo más urgente.
 - **Tres órdenes permanentes**: defender o esconder la carga según cuántos atacan, vender lo que sobra al mercader y reconstruir la muralla.
 - **La crónica**: un relato armado con plantillas desde los eventos, con decisiones al final (vengarse, reforzar, revisar órdenes).
