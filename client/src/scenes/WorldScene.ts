@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { attachGestures, type Gestures } from './gestures';
 import {
   WORLD_W, WORLD_H, NODES, ISLANDS, INLETS, LAIRS, SITES,
   coastY, terrainAt, isWalkable, isLowTide, type ResourceNode,
@@ -29,6 +30,8 @@ export class WorldScene extends Phaser.Scene {
   private lowLayer!: Phaser.GameObjects.Image;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private target: Phaser.Math.Vector2 | null = null;
+  private gestures!: Gestures;
+  private following = true;
   private targetRing!: Phaser.GameObjects.Image;
   private low = isLowTide();
   private nodeSprites = new Map<number, Phaser.GameObjects.Container>();
@@ -90,18 +93,28 @@ export class WorldScene extends Phaser.Scene {
     this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,E') as Record<string, Phaser.Input.Keyboard.Key>;
     kb.on('keydown-E', () => this.tryCollect());
 
+    // pellizcar, arrastrar y rueda: recorrer el mapa sin mover al personaje
+    this.gestures = attachGestures(this, {
+      minZoom: () => this.baseZoom * 0.35,
+      maxZoom: () => this.baseZoom * 2,
+      clamp: () => {},
+      onPanStart: () => { cam.stopFollow(); this.following = false; },
+      onZoom: () => this.scaleLabels(),
+    });
+    nav.camera.world = {
+      zoom: (f) => this.gestures.zoomBy(f),
+      center: () => { cam.setZoom(this.baseZoom); cam.centerOn(this.player.x, this.player.y); cam.startFollow(this.player, true, 0.12, 0.12); this.following = true; this.scaleLabels(); },
+    };
+
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
       if (this.clickedObject) { this.clickedObject = false; return; }
       if (p.upElement !== this.game.canvas || p.downElement !== this.game.canvas) return;
-      if (p.getDistance() > 10) return;
+      if (p.getDistance() > 10 * nav.dpr || this.gestures.wasGesture()) return;
+      // tocar para caminar: la cámara vuelve a seguir al personaje
+      if (!this.following) { cam.startFollow(this.player, true, 0.12, 0.12); this.following = true; }
       this.target = new Phaser.Math.Vector2(p.worldX, p.worldY);
       this.targetRing.setPosition(p.worldX, p.worldY).setVisible(true).setAlpha(1).setScale(0.5);
       this.tweens.add({ targets: this.targetRing, scale: 0.8, alpha: 0.4, duration: 500, ease: 'Sine.out' });
-    });
-    // rueda del mouse: acercar / alejar
-    this.input.on('wheel', (_p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => {
-      cam.setZoom(Phaser.Math.Clamp(cam.zoom * (dy > 0 ? 0.9 : 1.1), this.baseZoom * 0.55, this.baseZoom * 1.6));
-      this.scaleLabels();
     });
 
     this.applyTide(true);
@@ -118,6 +131,12 @@ export class WorldScene extends Phaser.Scene {
 
     ui.onCollect = () => this.tryCollect();
     ui.onGoHome = () => this.goHome();
+  }
+
+  /** Un toque de verdad sobre el mapa (no un arrastre, un pellizco ni un clic en la interfaz). */
+  private isTap(ptr: Phaser.Input.Pointer) {
+    return ptr.downElement === this.game.canvas && ptr.upElement === this.game.canvas
+      && ptr.getDistance() <= 10 * nav.dpr && !this.gestures.wasGesture();
   }
 
   private fitZoom() {
@@ -310,8 +329,8 @@ export class WorldScene extends Phaser.Scene {
     }
 
     const hit = this.add.zone(0, 0, 130, 100).setInteractive({ useHandCursor: true });
-    hit.on('pointerdown', (ptr: Phaser.Input.Pointer) => {
-      if (ptr.downElement !== this.game.canvas) return; // clic sobre la interfaz HTML
+    hit.on('pointerup', (ptr: Phaser.Input.Pointer) => {
+      if (!this.isTap(ptr)) return; // clic sobre la interfaz HTML, o fue un arrastre
       this.clickedObject = true;
       ui.openCove(c.id);
     });
@@ -363,8 +382,8 @@ export class WorldScene extends Phaser.Scene {
         }).setDepth(D.NODES + 1);
       }
       const hit = this.add.zone(0, 0, 110, 80).setInteractive({ useHandCursor: true });
-      hit.on('pointerdown', (ptr: Phaser.Input.Pointer) => {
-        if (ptr.downElement !== this.game.canvas) return;
+      hit.on('pointerup', (ptr: Phaser.Input.Pointer) => {
+        if (!this.isTap(ptr)) return;
         this.clickedObject = true;
         ui.openColonies();
       });
@@ -405,8 +424,8 @@ export class WorldScene extends Phaser.Scene {
         img('l-tent', -20, -8); img('l-tent', 14, -12, 0.9); img('c-palisade', -26, 14); img('c-palisade', 22, 14); img('l-flag', 2, -16); img('c-fire', 0, 8);
       }
       const hit = this.add.zone(0, 0, 100, 80).setInteractive({ useHandCursor: true });
-      hit.on('pointerdown', (ptr: Phaser.Input.Pointer) => {
-        if (ptr.downElement !== this.game.canvas) return;
+      hit.on('pointerup', (ptr: Phaser.Input.Pointer) => {
+        if (!this.isTap(ptr)) return;
         this.clickedObject = true;
         ui.openLair(l.id);
       });
@@ -520,7 +539,11 @@ export class WorldScene extends Phaser.Scene {
     const k = this.keys;
     let vx = (k.D.isDown || k.RIGHT.isDown ? 1 : 0) - (k.A.isDown || k.LEFT.isDown ? 1 : 0);
     let vy = (k.S.isDown || k.DOWN.isDown ? 1 : 0) - (k.W.isDown || k.UP.isDown ? 1 : 0);
-    if (vx || vy) { this.target = null; this.targetRing.setVisible(false); }
+    if (vx || vy) {
+      this.target = null; this.targetRing.setVisible(false);
+      // con el teclado la cámara vuelve a seguir al personaje
+      if (!this.following) { this.cameras.main.startFollow(this.player, true, 0.12, 0.12); this.following = true; }
+    }
     else if (this.target) {
       const dx = this.target.x - this.player.x;
       const dy = this.target.y - this.player.y;

@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { attachGestures, type Gestures } from './gestures';
+import { nav } from '../lib/nav';
 import { isLowTide } from '@pleamar/shared/world';
 import { EDIFICIO_INFO, eraDe, type Edificio } from '@pleamar/shared/rules';
 import { store } from '../lib/store';
@@ -43,7 +45,10 @@ export class PortScene extends Phaser.Scene {
   private fires: { x: number; y: number; s: number }[] = [];
   private celebrated = new Set<number>();
   private dirty = true;
-  private dragX: number | null = null;
+  private gestures!: Gestures;
+  private fitZoom = 1;
+  private zoomMin = 1;
+  private fitCenter = { x: 800, y: 450 };
   private refreshing = false;
   private timers: Phaser.Time.TimerEvent[] = [];
   private labelScale = 1;
@@ -68,16 +73,13 @@ export class PortScene extends Phaser.Scene {
     this.fitCamera();
     this.scale.on('resize', () => this.fitCamera());
 
-    // arrastrar para mirar a los lados en pantallas angostas
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => { if (p.downElement === this.game.canvas) this.dragX = p.x; });
-    this.input.on('pointerup', () => { this.dragX = null; });
-    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
-      if (this.dragX === null || !p.isDown) return;
-      const cam = this.cameras.main;
-      cam.scrollX -= (p.x - this.dragX) / cam.zoom;
-      this.dragX = p.x;
-      this.clampCamera();
+    // pellizcar para acercar o alejar, arrastrar para recorrer el puerto
+    this.gestures = attachGestures(this, {
+      minZoom: () => this.zoomMin,
+      maxZoom: () => this.fitZoom * 2.6,
+      clamp: () => this.clampCamera(),
     });
+    nav.camera.port = { zoom: (f) => this.gestures.zoomBy(f), center: () => this.fitCamera() };
 
     store.on(() => { this.dirty = true; });
     this.time.addEvent({ delay: 1000, loop: true, callback: () => this.everySecond() });
@@ -97,10 +99,19 @@ export class PortScene extends Phaser.Scene {
     const right = navR && navR.height > window.innerHeight * 0.8 ? navR.width * k : 0;
     const usable = height - hud - bottom;
     let zoom = usable / (H - 60);
-    const minW = width < height ? 640 : 1000; // en vertical se ve una parte y se arrastra para mirar el resto
-    if ((width - right) / zoom < minW) zoom = Math.min(zoom * 1.6, (width - right) / minW);
+    // en un teléfono vertical se ve una parte y se arrastra para mirar el resto; en tablet cabe entero
+    const phone = width < height && window.innerWidth < 700;
+    if (phone) {
+      if ((width - right) / zoom < 640) zoom = Math.min(zoom * 1.6, (width - right) / 640);
+    } else {
+      zoom = Math.min(zoom, (width - right) / (W - 100));
+    }
     cam.setZoom(zoom);
-    cam.centerOn(W / 2 + right / 2 / zoom, H / 2 + 30 - (hud - bottom) / 2 / zoom);
+    this.fitZoom = zoom;
+    // se puede alejar hasta ver el puerto entero, aunque sea en un teléfono vertical
+    this.zoomMin = Math.min(zoom, (width - right) / (W - 100), usable / (H - 60));
+    this.fitCenter = { x: W / 2 + right / 2 / zoom, y: H / 2 + 30 - (hud - bottom) / 2 / zoom };
+    cam.centerOn(this.fitCenter.x, this.fitCenter.y);
     // en pantallas chicas los letreros se agrandan para poder leerlos
     const cssZoom = zoom / (width / window.innerWidth);
     const ls = Phaser.Math.Clamp(0.85 / cssZoom, 1, 2.2);
@@ -108,11 +119,22 @@ export class PortScene extends Phaser.Scene {
     this.clampCamera();
   }
 
+  /** Un toque de verdad (no un arrastre ni un pellizco). */
+  private isTap(ptr: Phaser.Input.Pointer) {
+    return ptr.upElement === this.game.canvas && ptr.getDistance() <= 10 * nav.dpr && !this.gestures.wasGesture();
+  }
+
   private clampCamera() {
     const cam = this.cameras.main;
     const half = this.scale.width / cam.zoom / 2;
     const min = Math.min(800, 80 + half), max = Math.max(800, 1520 - half);
-    cam.centerOnX(Phaser.Math.Clamp(cam.scrollX + this.scale.width / 2 / cam.zoom, min, max));
+    // (en Phaser el zoom es alrededor del centro: el centro visible es scroll + tamaño/2)
+    cam.centerOnX(Phaser.Math.Clamp(cam.scrollX + this.scale.width / 2, min, max));
+    // en vertical: se puede mirar de la cima del cerro hasta el agua
+    const halfH = this.scale.height / cam.zoom / 2;
+    const fy = this.fitCenter.y;
+    const minY = Math.min(fy, halfH - 120), maxY = Math.max(fy, H + 60 - halfH);
+    cam.centerOnY(Phaser.Math.Clamp(cam.scrollY + this.scale.height / 2, minY, maxY));
   }
 
   // ---------- Texturas ----------
@@ -313,7 +335,7 @@ export class PortScene extends Phaser.Scene {
       });
       zone.on('pointerout', () => this.hover.clear());
       zone.on('pointerup', (ptr: Phaser.Input.Pointer) => {
-        if (ptr.upElement !== this.game.canvas || ptr.getDistance() > 10) return;
+        if (!this.isTap(ptr)) return;
         ui.openBuilding(plot.kind);
       });
       this.builds.add(zone);
@@ -345,7 +367,7 @@ export class PortScene extends Phaser.Scene {
       const z = this.add.zone(x, y, w, h).setInteractive({ useHandCursor: true });
       z.on('pointerover', () => { this.hover.clear(); this.hover.lineStyle(3, 0xffd27a, 0.9); this.hover.strokeRoundedRect(x - w / 2, y - h / 2, w, h, 10); });
       z.on('pointerout', () => this.hover.clear());
-      z.on('pointerup', (ptr: Phaser.Input.Pointer) => { if (ptr.upElement === this.game.canvas && ptr.getDistance() <= 10) fn(); });
+      z.on('pointerup', (ptr: Phaser.Input.Pointer) => { if (this.isTap(ptr)) fn(); });
       this.builds.add(z);
     };
 

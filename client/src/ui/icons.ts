@@ -25,4 +25,5 @@ export const ICON = {
   mudo: svg('<path d="M4 9h4l5-4v14l-5-4H4z" fill="#9a8f78"/><path d="M16 9l5 6M21 9l-5 6" stroke="#e07a5f" stroke-width="1.8" stroke-linecap="round"/>'),
   regalo: svg('<rect x="4" y="10" width="16" height="10" rx="1.5" fill="#c0563a"/><rect x="3" y="7" width="18" height="4" rx="1" fill="#e07a5f"/><path d="M12 7v13" stroke="#ffd27a" stroke-width="2.2"/><path d="M12 7c-2-4-6-3-5-1s5 1 5 1c2-4 6-3 5-1s-5 1-5 1" fill="none" stroke="#ffd27a" stroke-width="1.6"/>'),
   cofradia: svg('<circle cx="7" cy="8" r="2.6" fill="#e0b07a"/><circle cx="17" cy="8" r="2.6" fill="#e0b07a"/><circle cx="12" cy="6.5" r="2.8" fill="#ffd27a"/><path d="M2.5 19c.5-4 2.4-6 4.5-6s3 1 3.4 2M21.5 19c-.5-4-2.4-6-4.5-6s-3 1-3.4 2" fill="#a86c3c"/><path d="M6.5 20c.6-5 2.8-7.5 5.5-7.5s4.9 2.5 5.5 7.5z" fill="#d9643a"/>'),
+  centrar: svg('<circle cx="12" cy="12" r="6.5" fill="none" stroke="#f1e6c8" stroke-width="1.8"/><circle cx="12" cy="12" r="2.2" fill="#ffd27a"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4" stroke="#f1e6c8" stroke-width="1.8" stroke-linecap="round"/>'),
 };

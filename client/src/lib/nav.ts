@@ -8,6 +8,11 @@ class Nav {
   view: View = 'port';
   dpr = 1;
   private listeners = new Set<() => void>();
+  /** cada escena registra cómo acercar/alejar y centrar su cámara (para los botones +, − y centrar) */
+  camera: Partial<Record<View, { zoom: (f: number) => void; center: () => void }>> = {};
+
+  zoom(f: number) { this.camera[this.view]?.zoom(f); }
+  center() { this.camera[this.view]?.center(); }
 
   on(fn: () => void) { this.listeners.add(fn); }
 

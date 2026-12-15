@@ -43,6 +43,7 @@ class UI {
   private nearNode: ResourceNode | null = null;
   private busy = false;
   private nunaBox!: HTMLElement;
+  private camBox!: HTMLElement;
   private lastNuna = '';
   private nunaKey = '';
   private prevRes: Record<string, number> | null = null;
@@ -58,7 +59,17 @@ class UI {
     this.collectBtn = el('button', 'collect hidden', 'Recoger (E)');
     this.collectBtn.onclick = () => this.onCollect();
     this.nunaBox = el('div', 'nuna hidden');
-    r.append(this.hud, this.alerts, this.nunaBox, this.nav, this.panel, this.toastBox, this.collectBtn);
+    // acercar, alejar y centrar la cámara (además de pellizcar y arrastrar)
+    this.camBox = el('div', 'cam-ctl', `<button data-zoom="in" aria-label="Acercar" title="Acercar">+</button>
+      <button data-zoom="out" aria-label="Alejar" title="Alejar">−</button>
+      <button data-zoom="center" aria-label="Centrar" title="Centrar">${ICON.centrar}</button>`);
+    this.camBox.addEventListener('click', (e) => {
+      const z = ((e.target as HTMLElement).closest('[data-zoom]') as HTMLElement | null)?.dataset.zoom;
+      if (z === 'in') nav.zoom(1.25);
+      else if (z === 'out') nav.zoom(0.8);
+      else if (z === 'center') nav.center();
+    });
+    r.append(this.hud, this.alerts, this.nunaBox, this.camBox, this.nav, this.panel, this.toastBox, this.collectBtn);
 
     const onOpen = (e: Event) => {
       const a = (e.target as HTMLElement).closest('[data-open]') as HTMLElement | null;
@@ -342,6 +353,7 @@ class UI {
     this.panel.innerHTML = `<button class="close" aria-label="Cerrar">×</button>${html}`;
     this.panel.classList.remove('hidden');
     this.alerts.classList.add('under');
+    this.camBox.classList.add('under');
     (this.panel.querySelector('.close') as HTMLElement).onclick = () => this.close();
     this.tickCountdowns();
     this.renderHud();
@@ -352,6 +364,7 @@ class UI {
     this.expFocus = null;
     this.panel.classList.add('hidden');
     this.alerts.classList.remove('under');
+    this.camBox.classList.remove('under');
     this.renderHud();
   }
 
